@@ -1,7 +1,15 @@
 # =====================================================================
-#  Widget đếm ngược kỳ thi tốt nghiệp THPT 2027 cho Android
+#  Ứng dụng + widget đếm ngược kỳ thi tốt nghiệp THPT 2027 cho Android (bản 1.1)
 #  Dán tệp này vào GitHub tại đường dẫn: .github/workflows/build.yml
 #  GitHub sẽ tự tạo ứng dụng và đưa tệp APK vào mục "Releases".
+#
+#  Bản 1.1:
+#   - Biểu tượng mới: dấu vô cực xanh - trắng - bạc.
+#   - Chuỗi điểm danh mỗi ngày học (điểm chăm chỉ, kỷ lục, lịch tháng, huy hiệu).
+#   - Bấm vào trường: xem điểm chuẩn NGAY TRONG ỨNG DỤNG, chọn năm 2022-2026
+#     và các phương thức khác (học bạ, ĐGNL HSA, ĐGNL V-ACT, đánh giá tư duy TSA,
+#     xét tuyển kết hợp/chứng chỉ, đề án tuyển sinh 2027).
+#
 #  Muốn đổi ngày thi / ngày khai giảng: sửa tệp Countdown.java
 #    (dòng c.set(2027, Calendar.JUNE, 11, ...) và c.set(2026, Calendar.SEPTEMBER, 5, ...))
 #  và các chuỗi ngày trong strings.xml (widget_date, exam_date, journey_start, journey_exam).
@@ -37,8 +45,8 @@ jobs:
                   applicationId 'vn.thpt2027.countdown'
                   minSdk 21
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
 
               compileOptions {
@@ -53,9 +61,12 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+              <uses-permission android:name="android.permission.INTERNET" />
+
               <application
                   android:allowBackup="true"
                   android:icon="@drawable/ic_launcher"
+                  android:roundIcon="@drawable/ic_launcher"
                   android:label="@string/app_name"
                   android:theme="@style/AppTheme">
 
@@ -73,6 +84,11 @@ jobs:
                   <activity android:name=".ProfileActivity" android:exported="false" />
                   <activity android:name=".SearchActivity" android:exported="false" />
                   <activity android:name=".WishlistActivity" android:exported="false" />
+                  <activity android:name=".StreakActivity" android:exported="false" />
+                  <activity
+                      android:name=".SchoolDetailActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:exported="false" />
 
                   <receiver
                       android:name=".CountdownWidget"
@@ -261,6 +277,7 @@ jobs:
               private TextView bigDays;
               private TextView hms;
               private Ui.Journey journey;
+              private StreakCard streakCard;
               private final TextView[] chips = new TextView[4];
               private LinearLayout tileGoal;
               private LinearLayout tileProg;
@@ -330,6 +347,10 @@ jobs:
                   hero.addView(pill, Ui.lp(this, Ui.WRAP, Ui.WRAP, 12));
                   Ui.add(box, hero, 18);
 
+                  // --- Chuỗi điểm danh ---
+                  streakCard = new StreakCard(this, true, null);
+                  Ui.add(box, streakCard.card, 16);
+
                   // --- Chặng đường ---
                   journey = new Ui.Journey(this);
                   Ui.add(box, journey.card, 16);
@@ -365,7 +386,7 @@ jobs:
                           v -> startActivity(new Intent(this, GoalActivity.class)));
                   tileProg = Ui.tile(this, "📚", "Tiến độ ôn", "", 0xFFDDF5E6,
                           v -> startActivity(new Intent(this, ProgressActivity.class)));
-                  LinearLayout tileSearch = Ui.tile(this, "🔎", "Tra cứu trường", "Điểm chuẩn 2026", 0xFFE0E8FF,
+                  LinearLayout tileSearch = Ui.tile(this, "🔎", "Tra cứu trường", "Điểm chuẩn nhiều năm", 0xFFE0E8FF,
                           v -> startActivity(new Intent(this, SearchActivity.class)));
                   tileWish = Ui.tile(this, "⭐", "Nguyện vọng", "", 0xFFFFF3C4,
                           v -> startActivity(new Intent(this, WishlistActivity.class)));
@@ -416,7 +437,7 @@ jobs:
                   handler.removeCallbacks(tick);
               }
 
-              /** Làm mới phần ít thay đổi: lời chào, ảnh, tổ hợp, mục tiêu, tiến độ, nguyện vọng. */
+              /** Làm mới phần ít thay đổi: lời chào, ảnh, điểm danh, tổ hợp, mục tiêu, tiến độ, nguyện vọng. */
               private void refreshAll() {
                   int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
                   String g = h < 11 ? "Chào buổi sáng" : (h < 14 ? "Chào buổi trưa" : (h < 18 ? "Chào buổi chiều" : "Chào buổi tối"));
@@ -424,6 +445,7 @@ jobs:
                   String name = Prefs.name(this);
                   nameView.setText(name.length() > 0 ? name : "Chạm để nhập tên");
                   avatar.setImageBitmap(Avatar.circle(this, Ui.dp(this, 56)));
+                  if (streakCard != null) streakCard.update();
 
                   String[] cb = Prefs.combo(this);
                   for (int i = 0; i < 4; i++) chips[i].setText(Prefs.shortName(cb[i]));
@@ -462,9 +484,235 @@ jobs:
           cat > 'app/src/main/res/drawable-anydpi-v26/ic_launcher.xml' <<'EOF_SRC'
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/blue2" />
+              <background android:drawable="@drawable/ic_launcher_bg" />
               <foreground android:drawable="@drawable/ic_launcher_fg" />
+              <monochrome android:drawable="@drawable/ic_launcher_fg" />
           </adaptive-icon>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable-v24/ic_launcher_bg.xml')"
+          cat > 'app/src/main/res/drawable-v24/ic_launcher_bg.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Nền biểu tượng: xanh đậm chuyển xanh sáng, có quầng sáng ở giữa -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M0,0h108v108h-108z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient
+                          android:type="linear"
+                          android:startX="0"
+                          android:startY="0"
+                          android:endX="108"
+                          android:endY="108">
+                          <item android:offset="0" android:color="#FF0A1F66" />
+                          <item android:offset="0.55" android:color="#FF1F4FD8" />
+                          <item android:offset="1" android:color="#FF4C8DFF" />
+                      </gradient>
+                  </aapt:attr>
+              </path>
+              <path android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0">
+                  <aapt:attr name="android:fillColor">
+                      <gradient
+                          android:type="radial"
+                          android:centerX="54"
+                          android:centerY="50"
+                          android:gradientRadius="40">
+                          <item android:offset="0" android:color="#55FFFFFF" />
+                          <item android:offset="1" android:color="#00FFFFFF" />
+                      </gradient>
+                  </aapt:attr>
+              </path>
+          </vector>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable-v24/ic_launcher_fg.xml')"
+          cat > 'app/src/main/res/drawable-v24/ic_launcher_fg.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Dấu vô cực bạc - trắng, có bóng và đường bóng sáng -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group android:translateY="2.2">
+                  <path
+                      android:fillColor="#00000000"
+                      android:strokeColor="#66050F3A"
+                      android:strokeWidth="9"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round"
+                      android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+              </group>
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeWidth="8"
+                  android:strokeLineCap="round"
+                  android:strokeLineJoin="round"
+                  android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z">
+                  <aapt:attr name="android:strokeColor">
+                      <gradient
+                          android:type="linear"
+                          android:startX="27"
+                          android:startY="42"
+                          android:endX="81"
+                          android:endY="66">
+                          <item android:offset="0" android:color="#FFFFFFFF" />
+                          <item android:offset="0.25" android:color="#FFD3DBE7" />
+                          <item android:offset="0.45" android:color="#FF9AA7BC" />
+                          <item android:offset="0.6" android:color="#FFF4F7FB" />
+                          <item android:offset="0.8" android:color="#FFB9C4D6" />
+                          <item android:offset="1" android:color="#FFFFFFFF" />
+                      </gradient>
+                  </aapt:attr>
+              </path>
+              <group android:translateY="-1.6">
+                  <path
+                      android:fillColor="#00000000"
+                      android:strokeColor="#FFFFFFFF"
+                      android:strokeAlpha="0.85"
+                      android:strokeWidth="1.8"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round"
+                      android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+              </group>
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:pathData="M74,27 l1.5,4.5 4.5,1.5 -4.5,1.5 -1.5,4.5 -1.5,-4.5 -4.5,-1.5 4.5,-1.5z" />
+              <path
+                  android:fillColor="#CCDDE8FF"
+                  android:pathData="M34,71 l1,3 3,1 -3,1 -1,3 -1,-3 -3,-1 3,-1z" />
+          </vector>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable-v24/ic_launcher.xml')"
+          cat > 'app/src/main/res/drawable-v24/ic_launcher.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Biểu tượng đầy đủ cho Android 7 - 7.1 -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M30,6h48a24,24 0,0 1,24 24v48a24,24 0,0 1,-24 24h-48a24,24 0,0 1,-24 -24v-48a24,24 0,0 1,24 -24z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient
+                          android:type="linear"
+                          android:startX="6"
+                          android:startY="6"
+                          android:endX="102"
+                          android:endY="102">
+                          <item android:offset="0" android:color="#FF0A1F66" />
+                          <item android:offset="0.55" android:color="#FF1F4FD8" />
+                          <item android:offset="1" android:color="#FF4C8DFF" />
+                      </gradient>
+                  </aapt:attr>
+              </path>
+              <group
+                  android:pivotX="54"
+                  android:pivotY="54"
+                  android:scaleX="1.15"
+                  android:scaleY="1.15">
+                  <group android:translateY="2.2">
+                      <path
+                          android:fillColor="#00000000"
+                          android:strokeColor="#66050F3A"
+                          android:strokeWidth="9"
+                          android:strokeLineCap="round"
+                          android:strokeLineJoin="round"
+                          android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+                  </group>
+                  <path
+                      android:fillColor="#00000000"
+                      android:strokeWidth="8"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round"
+                      android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z">
+                      <aapt:attr name="android:strokeColor">
+                          <gradient
+                              android:type="linear"
+                              android:startX="27"
+                              android:startY="42"
+                              android:endX="81"
+                              android:endY="66">
+                              <item android:offset="0" android:color="#FFFFFFFF" />
+                              <item android:offset="0.25" android:color="#FFD3DBE7" />
+                              <item android:offset="0.45" android:color="#FF9AA7BC" />
+                              <item android:offset="0.6" android:color="#FFF4F7FB" />
+                              <item android:offset="0.8" android:color="#FFB9C4D6" />
+                              <item android:offset="1" android:color="#FFFFFFFF" />
+                          </gradient>
+                      </aapt:attr>
+                  </path>
+                  <group android:translateY="-1.6">
+                      <path
+                          android:fillColor="#00000000"
+                          android:strokeColor="#FFFFFFFF"
+                          android:strokeAlpha="0.85"
+                          android:strokeWidth="1.8"
+                          android:strokeLineCap="round"
+                          android:strokeLineJoin="round"
+                          android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+                  </group>
+              </group>
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:pathData="M80,20 l1.8,5.2 5.2,1.8 -5.2,1.8 -1.8,5.2 -1.8,-5.2 -5.2,-1.8 5.2,-1.8z" />
+          </vector>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable/ic_launcher.xml')"
+          cat > 'app/src/main/res/drawable/ic_launcher.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Biểu tượng cho Android 5 - 6 (màu đặc, không dùng gradient) -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#1A44C4"
+                  android:pathData="M30,6h48a24,24 0,0 1,24 24v48a24,24 0,0 1,-24 24h-48a24,24 0,0 1,-24 -24v-48a24,24 0,0 1,24 -24z" />
+              <path
+                  android:fillColor="#0E2A80"
+                  android:pathData="M6,62c30,12 66,12 96,0v16a24,24 0,0 1,-24 24h-48a24,24 0,0 1,-24 -24z" />
+              <group
+                  android:pivotX="54"
+                  android:pivotY="54"
+                  android:scaleX="1.15"
+                  android:scaleY="1.15">
+                  <group android:translateY="2.2">
+                      <path
+                          android:fillColor="#00000000"
+                          android:strokeColor="#050F3A"
+                          android:strokeAlpha="0.4"
+                          android:strokeWidth="9"
+                          android:strokeLineCap="round"
+                          android:strokeLineJoin="round"
+                          android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+                  </group>
+                  <path
+                      android:fillColor="#00000000"
+                      android:strokeColor="#D5DCE7"
+                      android:strokeWidth="8"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round"
+                      android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+                  <group android:translateY="-1.6">
+                      <path
+                          android:fillColor="#00000000"
+                          android:strokeColor="#FFFFFF"
+                          android:strokeWidth="1.8"
+                          android:strokeLineCap="round"
+                          android:strokeLineJoin="round"
+                          android:pathData="M54,54 C59,47 64.5,43.5 70,43.5 C76,43.5 80.5,48 80.5,54 C80.5,60 76,64.5 70,64.5 C64.5,64.5 59,61 54,54 C49,47 43.5,43.5 38,43.5 C32,43.5 27.5,48 27.5,54 C27.5,60 32,64.5 38,64.5 C43.5,64.5 49,61 54,54 Z" />
+                  </group>
+              </group>
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M80,20 l1.8,5.2 5.2,1.8 -5.2,1.8 -1.8,5.2 -1.8,-5.2 -5.2,-1.8 5.2,-1.8z" />
+          </vector>
           EOF_SRC
           mkdir -p "$(dirname 'app/src/main/res/drawable/bg_gradient.xml')"
           cat > 'app/src/main/res/drawable/bg_gradient.xml' <<'EOF_SRC'
@@ -487,61 +735,6 @@ jobs:
               <stroke android:width="1.5dp" android:color="#B4C0F0" />
               <corners android:radius="24dp" />
           </shape>
-          EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/res/drawable/ic_launcher.xml')"
-          cat > 'app/src/main/res/drawable/ic_launcher.xml' <<'EOF_SRC'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="48dp"
-              android:height="48dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="#3D5FD9"
-                  android:pathData="M30,14h48a16,16 0,0 1,16 16v48a16,16 0,0 1,-16 16h-48a16,16 0,0 1,-16 -16v-48a16,16 0,0 1,16 -16z" />
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M38,36h32a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
-              <path
-                  android:fillColor="#FF5A6E"
-                  android:pathData="M34,48h40v-8a4,4 0,0 0,-4 -4h-32a4,4 0,0 0,-4 4z" />
-              <path
-                  android:fillColor="#14235F"
-                  android:pathData="M43,31h5v10h-5z M60,31h5v10h-5z" />
-              <path
-                  android:strokeColor="#1F3A9E"
-                  android:strokeWidth="5"
-                  android:strokeLineCap="round"
-                  android:strokeLineJoin="round"
-                  android:fillColor="#00000000"
-                  android:pathData="M44,61l6,6l14,-14" />
-          </vector>
-          EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/res/drawable/ic_launcher_fg.xml')"
-          cat > 'app/src/main/res/drawable/ic_launcher_fg.xml' <<'EOF_SRC'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M38,36h32a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
-              <path
-                  android:fillColor="#FF5A6E"
-                  android:pathData="M34,48h40v-8a4,4 0,0 0,-4 -4h-32a4,4 0,0 0,-4 4z" />
-              <path
-                  android:fillColor="#14235F"
-                  android:pathData="M43,31h5v10h-5z M60,31h5v10h-5z" />
-              <path
-                  android:strokeColor="#1F3A9E"
-                  android:strokeWidth="5"
-                  android:strokeLineCap="round"
-                  android:strokeLineJoin="round"
-                  android:fillColor="#00000000"
-                  android:pathData="M44,61l6,6l14,-14" />
-          </vector>
           EOF_SRC
           mkdir -p "$(dirname 'app/src/main/res/drawable/date_pill.xml')"
           cat > 'app/src/main/res/drawable/date_pill.xml' <<'EOF_SRC'
@@ -854,6 +1047,432 @@ jobs:
               /** Số kiểu Việt Nam (dấu phẩy). */
               static String fmtVi(float v) {
                   return fmt(v).replace('.', ',');
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/Streak.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/Streak.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import java.util.HashSet;
+          import java.util.Set;
+
+          /**
+           * Chuỗi điểm danh mỗi ngày học (tính theo giờ Việt Nam).
+           * Mỗi lần điểm danh +1 điểm chăm chỉ; tròn mỗi 7 ngày liên tiếp được thưởng thêm 10 điểm.
+           * Bỏ lỡ 1 ngày thì chuỗi bắt đầu lại từ đầu (kỷ lục và điểm vẫn giữ nguyên).
+           */
+          final class Streak {
+              static final int CYCLE = 7;
+              static final int BONUS = 10;
+
+              private Streak() {}
+
+              private static SharedPreferences sp(Context c) {
+                  return c.getSharedPreferences("thpt2027", Context.MODE_PRIVATE);
+              }
+
+              /** Số thứ tự của ngày hôm nay theo giờ Việt Nam (số ngày kể từ 1/1/1970). */
+              static long today() {
+                  return (System.currentTimeMillis() + 7L * 3600000L) / Countdown.DAY;
+              }
+
+              static long last(Context c) {
+                  return sp(c).getLong("st_last", -10L);
+              }
+
+              static boolean doneToday(Context c) {
+                  return last(c) == today();
+              }
+
+              /** Chuỗi hiện tại; về 0 nếu đã bỏ lỡ ngày hôm qua. */
+              static int current(Context c) {
+                  if (last(c) < today() - 1) return 0;
+                  return sp(c).getInt("st_streak", 0);
+              }
+
+              static int best(Context c) {
+                  return sp(c).getInt("st_best", 0);
+              }
+
+              static int points(Context c) {
+                  return sp(c).getInt("st_points", 0);
+              }
+
+              static int total(Context c) {
+                  return sp(c).getInt("st_total", 0);
+              }
+
+              /** Các ngày đã điểm danh. */
+              static Set<Long> days(Context c) {
+                  Set<Long> out = new HashSet<Long>();
+                  String raw = sp(c).getString("st_days", "");
+                  if (raw.length() == 0) return out;
+                  for (String p : raw.split(",")) {
+                      try {
+                          out.add(Long.parseLong(p.trim()));
+                      } catch (NumberFormatException ignored) {
+                      }
+                  }
+                  return out;
+              }
+
+              /** Số ô lửa đã sáng trong vòng 7 ngày hiện tại (0..7). */
+              static int inCycle(Context c) {
+                  int cur = current(c);
+                  if (cur == 0) return 0;
+                  int r = cur % CYCLE;
+                  if (r == 0) return doneToday(c) ? CYCLE : 0;
+                  return r;
+              }
+
+              /** Điểm danh hôm nay. Trả về số điểm nhận được, hoặc -1 nếu hôm nay đã điểm danh. */
+              static int checkIn(Context c) {
+                  long t = today();
+                  if (last(c) == t) return -1;
+                  int streak = current(c) + 1;
+                  int got = 1;
+                  if (streak % CYCLE == 0) got += BONUS;
+                  SharedPreferences p = sp(c);
+                  String raw = p.getString("st_days", "");
+                  raw = raw.length() == 0 ? String.valueOf(t) : raw + "," + t;
+                  p.edit()
+                          .putLong("st_last", t)
+                          .putInt("st_streak", streak)
+                          .putInt("st_best", Math.max(best(c), streak))
+                          .putInt("st_points", points(c) + got)
+                          .putInt("st_total", total(c) + 1)
+                          .putString("st_days", raw)
+                          .apply();
+                  return got;
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/StreakCard.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/StreakCard.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.text.SpannableStringBuilder;
+          import android.text.Spanned;
+          import android.text.style.StyleSpan;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          /** Thẻ "Chuỗi điểm danh": số ngày giữ chuỗi, điểm, 7 ô lửa và nút điểm danh. */
+          final class StreakCard {
+              final LinearLayout card;
+              private final Activity a;
+              private final Runnable onCheck;
+              private final TextView big;
+              private final TextView stats;
+              private final TextView remain;
+              private final TextView note;
+              private final TextView btn;
+              private final TextView[] flames = new TextView[Streak.CYCLE];
+
+              StreakCard(final Activity a, boolean calendarLink, Runnable onCheck) {
+                  this.a = a;
+                  this.onCheck = onCheck;
+                  card = Ui.makeCard(a);
+
+                  LinearLayout top = new LinearLayout(a);
+                  top.setOrientation(LinearLayout.HORIZONTAL);
+                  top.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView cap = Ui.text(a, "CHUỖI ĐIỂM DANH CỦA BẠN", 12, Ui.MUTED, true);
+                  cap.setLetterSpacing(0.1f);
+                  top.addView(cap, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  if (calendarLink) {
+                      TextView cal = Ui.text(a, "Xem lịch  ›", 13, Ui.BLUE2, true);
+                      cal.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), 0, Ui.dp(a, 4));
+                      cal.setOnClickListener(v -> a.startActivity(new Intent(a, StreakActivity.class)));
+                      top.addView(cal, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  }
+                  card.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  LinearLayout r = new LinearLayout(a);
+                  r.setOrientation(LinearLayout.HORIZONTAL);
+                  big = Ui.text(a, "0", 36, Ui.TEXT, true);
+                  r.addView(big, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  r.addView(Ui.text(a, "  ngày giữ chuỗi", 15, Ui.TEXT, false),
+                          new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  Ui.add(card, r, 2);
+
+                  stats = Ui.text(a, "", 15, Ui.TEXT, false);
+                  Ui.add(card, stats, 6);
+
+                  LinearLayout row = new LinearLayout(a);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  row.setGravity(Gravity.CENTER_VERTICAL);
+                  for (int i = 0; i < Streak.CYCLE; i++) {
+                      if (i > 0) row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+                      TextView f = Ui.text(a, "🔥", 16, Ui.TEXT, false);
+                      f.setGravity(Gravity.CENTER);
+                      flames[i] = f;
+                      row.addView(f, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
+                  }
+                  Ui.add(card, row, 14);
+
+                  remain = Ui.text(a, "", 15, Ui.TEXT, false);
+                  Ui.add(card, remain, 14);
+                  note = Ui.text(a, "", 13, Ui.MUTED, false);
+                  Ui.add(card, note, 6);
+
+                  btn = Ui.button(a, "Điểm danh hôm nay", Ui.BLUE2, v -> checkIn());
+                  Ui.add(card, btn, 14);
+                  update();
+              }
+
+              private void checkIn() {
+                  int got = Streak.checkIn(a);
+                  if (got < 0) {
+                      Toast.makeText(a, "Hôm nay bạn đã điểm danh rồi", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  update();
+                  int n = Streak.inCycle(a);
+                  if (n > 0) {
+                      TextView f = flames[n - 1];
+                      f.setScaleX(0.3f);
+                      f.setScaleY(0.3f);
+                      f.animate().scaleX(1f).scaleY(1f).setDuration(400).start();
+                  }
+                  String msg = got > 1
+                          ? "🎉 Tròn " + Streak.CYCLE + " ngày liên tiếp! Bạn nhận " + got + " điểm"
+                          : "Điểm danh thành công! +1 điểm 🔥";
+                  Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
+                  if (onCheck != null) onCheck.run();
+              }
+
+              void update() {
+                  int cur = Streak.current(a);
+                  boolean done = Streak.doneToday(a);
+                  int n = Streak.inCycle(a);
+
+                  big.setText(String.valueOf(cur));
+
+                  SpannableStringBuilder sb = new SpannableStringBuilder(Streak.points(a) + " điểm chăm chỉ");
+                  sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                  sb.append(" · Kỷ lục ").append(String.valueOf(Streak.best(a))).append(" ngày");
+                  stats.setText(sb);
+
+                  for (int i = 0; i < Streak.CYCLE; i++) {
+                      boolean on = i < n;
+                      GradientDrawable g = new GradientDrawable();
+                      g.setShape(GradientDrawable.OVAL);
+                      g.setColor(on ? 0xFFFFE6D5 : 0xFFFFFFFF);
+                      g.setStroke(Ui.dp(a, 1.5f), on ? 0xFFFF7A3D : 0xFFC9D3F5);
+                      flames[i].setBackground(g);
+                      flames[i].setAlpha(on ? 1f : 0.45f);
+                  }
+
+                  if (n >= Streak.CYCLE) {
+                      remain.setText("🎉 Bạn vừa nhận " + Streak.BONUS + " điểm thưởng tuần này!");
+                  } else {
+                      remain.setText("Còn " + (Streak.CYCLE - n) + " ngày để nhận " + Streak.BONUS + " điểm thưởng");
+                  }
+
+                  if (done) {
+                      note.setText("Đã điểm danh hôm nay. Hẹn gặp bạn ngày mai!");
+                  } else if (cur > 0) {
+                      note.setText("Hôm nay bạn chưa điểm danh. Bỏ lỡ hôm nay, chuỗi sẽ bắt đầu lại từ 0.");
+                  } else {
+                      note.setText("Học xong mỗi ngày hãy bấm điểm danh. Bỏ lỡ 1 ngày sẽ bắt đầu lại chuỗi.");
+                  }
+
+                  btn.setText(done ? "✓  Đã điểm danh hôm nay" : "Điểm danh hôm nay");
+                  btn.setBackground(Ui.round(a, done ? 0xFFA9B7EC : Ui.BLUE2, 16));
+                  btn.setEnabled(!done);
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/StreakActivity.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/StreakActivity.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          import java.util.Calendar;
+          import java.util.Set;
+          import java.util.TimeZone;
+
+          /** Lịch điểm danh theo tháng, thống kê và huy hiệu kỷ lục. */
+          public class StreakActivity extends Activity {
+              private static final int[] MILESTONES = {3, 7, 14, 30, 60, 100};
+              private static final String[] DOW = {"T2", "T3", "T4", "T5", "T6", "T7", "CN"};
+
+              private StreakCard streak;
+              private TextView monthTitle;
+              private TextView monthCount;
+              private TextView totalText;
+              private LinearLayout calBox;
+              private LinearLayout mileBox;
+              private int ym;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  LinearLayout box = Ui.page(this, "Chuỗi điểm danh", true);
+
+                  streak = new StreakCard(this, false, this::drawAll);
+                  Ui.add(box, streak.card, 14);
+
+                  // --- Lịch tháng ---
+                  Calendar vn = Calendar.getInstance(TimeZone.getTimeZone("GMT+07:00"));
+                  ym = vn.get(Calendar.YEAR) * 12 + vn.get(Calendar.MONTH);
+
+                  LinearLayout cc = Ui.makeCard(this);
+                  LinearLayout nav = new LinearLayout(this);
+                  nav.setOrientation(LinearLayout.HORIZONTAL);
+                  nav.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView prev = Ui.text(this, "‹", 28, Ui.BLUE2, true);
+                  prev.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 16), 0);
+                  prev.setOnClickListener(v -> {
+                      ym--;
+                      drawCalendar();
+                  });
+                  monthTitle = Ui.text(this, "", 17, Ui.BLUE, true);
+                  monthTitle.setGravity(Gravity.CENTER);
+                  TextView next = Ui.text(this, "›", 28, Ui.BLUE2, true);
+                  next.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 8), 0);
+                  next.setOnClickListener(v -> {
+                      ym++;
+                      drawCalendar();
+                  });
+                  nav.addView(prev, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  nav.addView(monthTitle, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  nav.addView(next, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  cc.addView(nav, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  LinearLayout head = new LinearLayout(this);
+                  head.setOrientation(LinearLayout.HORIZONTAL);
+                  for (String d : DOW) {
+                      TextView t = Ui.text(this, d, 12, Ui.MUTED, true);
+                      t.setGravity(Gravity.CENTER);
+                      head.addView(t, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  }
+                  Ui.add(cc, head, 10);
+                  calBox = new LinearLayout(this);
+                  calBox.setOrientation(LinearLayout.VERTICAL);
+                  Ui.add(cc, calBox, 4);
+                  monthCount = Ui.text(this, "", 13, Ui.MUTED, false);
+                  Ui.add(cc, monthCount, 10);
+                  Ui.add(box, cc, 16);
+
+                  // --- Huy hiệu ---
+                  LinearLayout mc = Ui.makeCard(this);
+                  mc.addView(Ui.text(this, "Huy hiệu chuỗi ngày", 16, Ui.BLUE, true));
+                  totalText = Ui.text(this, "", 13, Ui.MUTED, false);
+                  Ui.add(mc, totalText, 4);
+                  mileBox = new LinearLayout(this);
+                  mileBox.setOrientation(LinearLayout.VERTICAL);
+                  Ui.add(mc, mileBox, 6);
+                  Ui.add(box, mc, 16);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  streak.update();
+                  drawAll();
+              }
+
+              private void drawAll() {
+                  drawCalendar();
+                  drawMilestones();
+              }
+
+              private void drawCalendar() {
+                  calBox.removeAllViews();
+                  int y = ym / 12;
+                  int m = ym % 12;
+                  monthTitle.setText("Tháng " + (m + 1) + "/" + y);
+
+                  Calendar u = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+                  u.clear();
+                  u.set(y, m, 1);
+                  int offset = (u.get(Calendar.DAY_OF_WEEK) + 5) % 7;
+                  int dim = u.getActualMaximum(Calendar.DAY_OF_MONTH);
+                  long firstEpoch = u.getTimeInMillis() / Countdown.DAY;
+                  long today = Streak.today();
+                  Set<Long> days = Streak.days(this);
+
+                  int count = 0;
+                  int rows = (offset + dim + 6) / 7;
+                  for (int r = 0; r < rows; r++) {
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      for (int k = 0; k < 7; k++) {
+                          int d = r * 7 + k - offset + 1;
+                          boolean valid = d >= 1 && d <= dim;
+                          TextView cell = Ui.text(this, valid ? String.valueOf(d) : "", 14, Ui.TEXT, false);
+                          cell.setGravity(Gravity.CENTER);
+                          if (valid) {
+                              long e = firstEpoch + d - 1;
+                              if (days.contains(e)) {
+                                  count++;
+                                  cell.setText("🔥" + d);
+                                  cell.setTextSize(12);
+                                  cell.setTextColor(0xFFB24A00);
+                                  cell.setBackground(Ui.round(this, 0xFFFFE6D5, 12));
+                              } else if (e == today) {
+                                  GradientDrawable g = Ui.round(this, 0xFFFFFFFF, 12);
+                                  g.setStroke(Ui.dp(this, 1.5f), Ui.BLUE2);
+                                  cell.setBackground(g);
+                                  cell.setTextColor(Ui.BLUE2);
+                              } else if (e > today) {
+                                  cell.setTextColor(0xFFB0B7CC);
+                              }
+                          }
+                          LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f);
+                          p.setMargins(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
+                          row.addView(cell, p);
+                      }
+                      calBox.addView(row, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                  }
+                  monthCount.setText(count == 0 ? "Tháng này chưa có ngày điểm danh nào."
+                          : "Tháng này bạn đã điểm danh " + count + " ngày.");
+              }
+
+              private void drawMilestones() {
+                  mileBox.removeAllViews();
+                  int best = Streak.best(this);
+                  int cur = Streak.current(this);
+                  totalText.setText("Tổng số ngày đã điểm danh: " + Streak.total(this)
+                          + " · Kỷ lục: " + best + " ngày");
+                  for (int target : MILESTONES) {
+                      boolean got = best >= target;
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      row.setGravity(Gravity.CENTER_VERTICAL);
+                      TextView icon = Ui.text(this, got ? "🏅" : "🔒", 20, Ui.TEXT, false);
+                      icon.setGravity(Gravity.CENTER);
+                      icon.setBackground(Ui.round(this, got ? 0xFFFFF3C4 : 0xFFEEF1F8, 22));
+                      row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+                      LinearLayout col = new LinearLayout(this);
+                      col.setOrientation(LinearLayout.VERTICAL);
+                      col.addView(Ui.text(this, target + " ngày liên tiếp", 15, got ? Ui.TEXT : Ui.MUTED, true));
+                      col.addView(Ui.text(this, got ? "Đã đạt được"
+                              : "Cần thêm " + (target - cur) + " ngày nữa", 12, Ui.MUTED, false));
+                      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                      cp.leftMargin = Ui.dp(this, 12);
+                      row.addView(col, cp);
+                      Ui.add(mileBox, row, 10);
+                  }
               }
           }
           EOF_SRC
@@ -1544,6 +2163,7 @@ jobs:
               }
 
               static School find(Context c, String name) {
+                  if (name == null) return null;
                   for (School s : schools(c)) if (s.name.equals(name)) return s;
                   return null;
               }
@@ -1675,13 +2295,12 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.net.Uri;
-          import android.view.Gravity;
           import android.view.View;
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import android.widget.Toast;
 
-          /** Thẻ hiển thị một trường: khoảng điểm chuẩn 2026, mức phù hợp và đường dẫn xem chi tiết. */
+          /** Thẻ hiển thị một trường: khoảng điểm chuẩn 2026, mức phù hợp và nút xem chi tiết trong ứng dụng. */
           final class SchoolCard {
               private SchoolCard() {}
 
@@ -1690,12 +2309,20 @@ jobs:
                   return Prefs.fmtVi(s.min) + " – " + Prefs.fmtVi(s.max);
               }
 
+              /** Mở bằng trình duyệt ngoài (chỉ dùng khi người dùng chủ động chọn). */
               static void open(Activity a, String url) {
                   try {
                       a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                   } catch (Exception e) {
                       Toast.makeText(a, "Không mở được đường dẫn", Toast.LENGTH_SHORT).show();
                   }
+              }
+
+              /** Mở màn hình xem điểm chuẩn ngay trong ứng dụng. */
+              static void openDetail(Activity a, String schoolName) {
+                  Intent i = new Intent(a, SchoolDetailActivity.class);
+                  i.putExtra(SchoolDetailActivity.EXTRA_NAME, schoolName);
+                  a.startActivity(i);
               }
 
               /**
@@ -1707,6 +2334,8 @@ jobs:
               static LinearLayout build(final Activity a, final Data.School s, float score,
                                         boolean showStar, final Runnable onChange, View extra) {
                   LinearLayout card = Ui.makeCard(a);
+                  card.setClickable(true);
+                  card.setOnClickListener(v -> openDetail(a, s.name));
 
                   LinearLayout r1 = new LinearLayout(a);
                   r1.setOrientation(LinearLayout.HORIZONTAL);
@@ -1758,16 +2387,262 @@ jobs:
                       Ui.add(card, Ui.text(a, s.note, 13, Ui.MUTED, false), 8);
                   }
 
-                  if (s.url().length() > 0) {
-                      TextView link = Ui.text(a, "Xem điểm chuẩn từng ngành và tổ hợp  ›", 14, Ui.BLUE2, true);
-                      link.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
-                      link.setOnClickListener(v -> open(a, s.url()));
-                      Ui.add(card, link, 8);
-                  }
+                  TextView link = Ui.text(a, "Xem điểm chuẩn từng ngành, các năm trước & phương thức khác  ›",
+                          14, Ui.BLUE2, true);
+                  link.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
+                  link.setOnClickListener(v -> openDetail(a, s.name));
+                  Ui.add(card, link, 8);
+
                   if (extra != null) {
                       Ui.add(card, extra, 8);
                   }
                   return card;
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/SchoolDetailActivity.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/SchoolDetailActivity.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.annotation.SuppressLint;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.res.ColorStateList;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.Locale;
+
+          /**
+           * Xem điểm chuẩn NGAY TRONG ỨNG DỤNG (không mở trình duyệt khác):
+           * chọn năm tuyển sinh và phương thức xét tuyển, trang được tải bên dưới.
+           */
+          public class SchoolDetailActivity extends Activity {
+              static final String EXTRA_NAME = "school_name";
+
+              private static final int[] YEARS = {2026, 2025, 2024, 2023, 2022};
+              private static final String[] METHODS = {
+                      "Điểm thi THPT",
+                      "Học bạ",
+                      "ĐGNL Hà Nội (HSA)",
+                      "ĐGNL TP HCM (V-ACT)",
+                      "Đánh giá tư duy (TSA)",
+                      "Kết hợp, chứng chỉ",
+                      "Đề án 2027"
+              };
+              private static final String[] INFO = {
+                      "Xét tổng điểm 3 môn thi tốt nghiệp THPT theo tổ hợp (thang 30), cộng điểm ưu tiên.",
+                      "Xét điểm trung bình các môn trong học bạ THPT, thường kèm điều kiện học lực hoặc hạnh kiểm.",
+                      "Bài thi đánh giá năng lực của ĐHQG Hà Nội (thang 150), nhiều trường phía Bắc sử dụng.",
+                      "Bài thi đánh giá năng lực của ĐHQG TP HCM (thang 1200), nhiều trường phía Nam sử dụng.",
+                      "Bài thi đánh giá tư duy của ĐH Bách khoa Hà Nội (thang 100), dùng nhiều cho khối kỹ thuật.",
+                      "Xét kết hợp chứng chỉ quốc tế (IELTS, SAT…), giải học sinh giỏi hoặc phỏng vấn, tùy trường.",
+                      "Các phương thức dự kiến cho mùa tuyển sinh 2027. Hãy đối chiếu với đề án chính thức của trường."
+              };
+              private static final String[] QUERY = {
+                      "điểm chuẩn %s năm %d xét điểm thi tốt nghiệp THPT",
+                      "điểm chuẩn xét học bạ %s năm %d",
+                      "điểm chuẩn đánh giá năng lực HSA %s năm %d",
+                      "điểm chuẩn đánh giá năng lực ĐHQG TP HCM %s năm %d",
+                      "điểm chuẩn đánh giá tư duy TSA %s năm %d",
+                      "điểm chuẩn xét tuyển kết hợp chứng chỉ IELTS SAT %s năm %d",
+                      "phương thức xét tuyển %s năm 2027 đề án tuyển sinh"
+              };
+              private static final String OFFLINE_HTML =
+                      "<html><body style='font-family:sans-serif;padding:24px;color:#1C2440'>"
+                              + "<h3>Không tải được trang</h3>"
+                              + "<p>Hãy kiểm tra kết nối mạng, sau đó bấm lại một năm hoặc phương thức để tải lại.</p>"
+                              + "</body></html>";
+
+              private interface OnPick {
+                  void pick(int i);
+              }
+
+              private final TextView[] yearChips = new TextView[YEARS.length];
+              private final TextView[] methodChips = new TextView[METHODS.length];
+              private HorizontalScrollView yearRow;
+              private Data.School school;
+              private int year = 0;
+              private int method = 0;
+              private TextView info;
+              private ProgressBar bar;
+              private WebView web;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  school = Data.find(this, getIntent().getStringExtra(EXTRA_NAME));
+                  if (school == null) {
+                      Toast.makeText(this, "Không tìm thấy trường", Toast.LENGTH_SHORT).show();
+                      finish();
+                      return;
+                  }
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackground(getDrawable(R.drawable.bg_gradient));
+
+                  int p = Ui.dp(this, 16);
+                  LinearLayout head = new LinearLayout(this);
+                  head.setOrientation(LinearLayout.VERTICAL);
+                  head.setPadding(p, Ui.dp(this, 12), p, Ui.dp(this, 8));
+
+                  LinearLayout top = new LinearLayout(this);
+                  top.setOrientation(LinearLayout.HORIZONTAL);
+                  top.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView back = Ui.text(this, "‹  Quay lại", 15, Ui.BLUE2, true);
+                  back.setPadding(0, Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4));
+                  back.setOnClickListener(v -> finish());
+                  top.addView(back, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                  TextView ext = Ui.text(this, "Mở trình duyệt ↗", 13, Ui.MUTED, false);
+                  ext.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), 0, Ui.dp(this, 4));
+                  ext.setOnClickListener(v -> {
+                      String u = web.getUrl();
+                      if (u != null && u.startsWith("http")) SchoolCard.open(this, u);
+                  });
+                  top.addView(ext, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  head.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  Ui.add(head, Ui.text(this, school.name, 19, Ui.BLUE, true), 4);
+                  Ui.add(head, Ui.text(this, school.type + " · Miền " + school.region
+                          + " · Điểm chuẩn 2026 (thi THPT): " + SchoolCard.range(school), 13, Ui.MUTED, false), 2);
+
+                  Ui.add(head, Ui.text(this, "Năm tuyển sinh", 13, Ui.TEXT, true), 10);
+                  String[] yl = new String[YEARS.length];
+                  for (int i = 0; i < YEARS.length; i++) yl[i] = String.valueOf(YEARS[i]);
+                  yearRow = chipRow(yl, yearChips, i -> {
+                      year = i;
+                      refreshChips();
+                      load();
+                  });
+                  Ui.add(head, yearRow, 6);
+
+                  Ui.add(head, Ui.text(this, "Phương thức xét tuyển", 13, Ui.TEXT, true), 10);
+                  Ui.add(head, chipRow(METHODS, methodChips, i -> {
+                      method = i;
+                      refreshChips();
+                      load();
+                  }), 6);
+
+                  info = Ui.text(this, "", 12, Ui.MUTED, false);
+                  Ui.add(head, info, 8);
+                  root.addView(head, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                  bar.setMax(100);
+                  bar.setProgressTintList(ColorStateList.valueOf(Ui.BLUE2));
+                  root.addView(bar, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 4)));
+
+                  web = new WebView(this);
+                  WebSettings ws = web.getSettings();
+                  ws.setJavaScriptEnabled(true);
+                  ws.setDomStorageEnabled(true);
+                  ws.setLoadWithOverviewMode(true);
+                  ws.setUseWideViewPort(true);
+                  ws.setBuiltInZoomControls(true);
+                  ws.setDisplayZoomControls(false);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                          if (url.startsWith("http://") || url.startsWith("https://")) return false;
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                          } catch (Exception ignored) {
+                          }
+                          return true;
+                      }
+
+                      @Override
+                      public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+                          v.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "UTF-8", null);
+                      }
+                  });
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onProgressChanged(WebView v, int progress) {
+                          bar.setProgress(progress);
+                          bar.setVisibility(progress >= 100 ? View.INVISIBLE : View.VISIBLE);
+                      }
+                  });
+                  root.addView(web, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
+
+                  setContentView(root);
+                  refreshChips();
+                  load();
+              }
+
+              private HorizontalScrollView chipRow(String[] labels, TextView[] out, final OnPick l) {
+                  HorizontalScrollView hs = new HorizontalScrollView(this);
+                  hs.setHorizontalScrollBarEnabled(false);
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  for (int i = 0; i < labels.length; i++) {
+                      final int idx = i;
+                      TextView c = Ui.chip(this, labels[i], false);
+                      c.setTextSize(13);
+                      c.setOnClickListener(v -> l.pick(idx));
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP);
+                      if (i > 0) lp.leftMargin = Ui.dp(this, 8);
+                      row.addView(c, lp);
+                      out[i] = c;
+                  }
+                  hs.addView(row);
+                  return hs;
+              }
+
+              private void refreshChips() {
+                  for (int i = 0; i < yearChips.length; i++) Ui.styleChip(yearChips[i], i == year);
+                  for (int i = 0; i < methodChips.length; i++) Ui.styleChip(methodChips[i], i == method);
+                  yearRow.setAlpha(method == METHODS.length - 1 ? 0.4f : 1f);
+              }
+
+              private void load() {
+                  int y = YEARS[year];
+                  String url;
+                  if (method == 0 && y == 2026 && school.url().length() > 0) {
+                      url = school.url();
+                      info.setText(INFO[0] + " Đang mở bảng điểm chuẩn từng ngành năm 2026.");
+                  } else {
+                      String q = String.format(Locale.ROOT, QUERY[method], school.name, y);
+                      url = "https://www.google.com/search?hl=vi&gl=vn&q=" + Uri.encode(q);
+                      info.setText(INFO[method]
+                              + (method == METHODS.length - 1 ? "" : " Kết quả tra cứu năm " + y + "."));
+                  }
+                  bar.setProgress(0);
+                  bar.setVisibility(View.VISIBLE);
+                  web.loadUrl(url);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web != null && web.canGoBack()) {
+                      web.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (web != null) {
+                      web.stopLoading();
+                      web.destroy();
+                      web = null;
+                  }
+                  super.onDestroy();
               }
           }
           EOF_SRC
@@ -1939,7 +2814,8 @@ jobs:
                   LinearLayout box = Ui.page(this, "Tra cứu trường & ngành", true);
                   Ui.add(box, Ui.text(this,
                           "Chọn tổ hợp và điểm dự tính để xem những trường phù hợp với bạn. "
-                                  + "Điểm chuẩn lấy từ kết quả tuyển sinh năm 2026 (thang 30, xét điểm thi tốt nghiệp THPT).",
+                                  + "Điểm chuẩn lấy từ kết quả tuyển sinh năm 2026 (thang 30, xét điểm thi tốt nghiệp THPT). "
+                                  + "Bấm vào một trường để xem chi tiết từng ngành, các năm trước và phương thức khác ngay trong ứng dụng.",
                           14, Ui.MUTED, false), 6);
 
                   LinearLayout f = Ui.makeCard(this);
