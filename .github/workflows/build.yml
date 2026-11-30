@@ -997,14 +997,21 @@ jobs:
           cat > 'app/src/main/res/xml/task_widget_info.xml' <<'EOF_SRC'
           <?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:description="Đánh dấu hoàn thành nhiệm vụ và điểm danh nhanh"
+              android:description="@string/task_widget_description"
               android:initialLayout="@layout/task_widget"
               android:minWidth="180dp" android:minHeight="80dp"
               android:resizeMode="horizontal|vertical"
               android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>
           EOF_SRC
           
-          mkdir -p "$(dirname 'build.gradle')"
+          mkdir -p "$(dirname 'app/src/main/res/values/strings.xml')"
+          cat > 'app/src/main/res/values/strings.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="task_widget_description">Đánh dấu hoàn thành nhiệm vụ và điểm danh nhanh</string>
+          </resources>
+          EOF_SRC
+                    mkdir -p "$(dirname 'build.gradle')"
           cat > 'build.gradle' <<'EOF_SRC'
           plugins {
               id 'com.android.application' version '8.5.2' apply false
