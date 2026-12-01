@@ -362,7 +362,7 @@ jobs:
                   int hp = Ui.dp(this, 18);
                   hero.setPadding(hp, hp, hp, hp + Ui.dp(this, 2));
                   GradientDrawable hg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[]{0xFF1E1B4B, 0xFF3B32A8, 0xFF6D5BF0});
+                          new int[]{0xFF1F3A9E, 0xFF2F4FC4, 0xFF3D5FD9});
                   hg.setCornerRadius(Ui.dp(this, 30));
                   hero.setBackground(hg);
 
@@ -800,8 +800,8 @@ jobs:
               private void fillSubjects() {
                   subjectBox.removeAllViews();
                   String[] cb = Prefs.combo(this);
-                  int[][] cols = {{0xFF6D5BF0, 0xFF9B8CFF}, {0xFFE8590C, 0xFFFFA94D},
-                          {0xFF0B7A75, 0xFF2BB5A0}, {0xFFD6336C, 0xFFFF8FA3}};
+                  int[][] cols = {{0xFF3D5FD9, 0xFF8FA8FF}, {0xFF2563EB, 0xFF60A5FA},
+                          {0xFF0E7490, 0xFF38BDF8}, {0xFF1D4ED8, 0xFF7FA2FF}};
                   HorizontalScrollView hs = new HorizontalScrollView(this);
                   hs.setHorizontalScrollBarEnabled(false);
                   LinearLayout row = new LinearLayout(this);
@@ -1149,8 +1149,8 @@ jobs:
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <gradient
                   android:angle="270"
-                  android:startColor="#FBFAFF"
-                  android:endColor="#EDE9FF" />
+                  android:startColor="#F8FAFF"
+                  android:endColor="#E7EDFC" />
           </shape>
           EOF_SRC
           mkdir -p "$(dirname 'app/src/main/res/drawable/card_bg.xml')"
@@ -1257,9 +1257,9 @@ jobs:
           cat > 'app/src/main/res/values/colors.xml' <<'EOF_SRC'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="bg">#F4F2FF</color>
-              <color name="blue">#1E1B4B</color>
-              <color name="blue2">#6D5BF0</color>
+              <color name="bg">#EDF2FB</color>
+              <color name="blue">#1F3A9E</color>
+              <color name="blue2">#3D5FD9</color>
               <color name="text">#1C2440</color>
               <color name="muted">#66708F</color>
           </resources>
@@ -2024,8 +2024,8 @@ jobs:
 
           /** Các hàm dựng giao diện dùng chung (không cần tệp layout XML). */
           final class Ui {
-              static final int BLUE = 0xFF1E1B4B;
-              static final int BLUE2 = 0xFF6D5BF0;
+              static final int BLUE = 0xFF1F3A9E;
+              static final int BLUE2 = 0xFF3D5FD9;
               static final int TEXT = 0xFF1C2440;
               static final int MUTED = 0xFF66708F;
               static final int RED = 0xFFC62F48;
@@ -2047,7 +2047,7 @@ jobs:
                   LinearLayout bar = new LinearLayout(a);
                   bar.setOrientation(LinearLayout.HORIZONTAL);
                   bar.setGravity(Gravity.CENTER_VERTICAL);
-                  bar.setBackground(round(a, 0xFF1E1B4B, 30));
+                  bar.setBackground(round(a, 0xFF1F3A9E, 30));
                   bar.setElevation(dp(a, 12));
                   bar.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
                   for (int i = 0; i < NAV_ICON.length; i++) {
@@ -2057,7 +2057,7 @@ jobs:
                       item.setOrientation(LinearLayout.HORIZONTAL);
                       item.setGravity(Gravity.CENTER);
                       item.setPadding(dp(a, 6), dp(a, 10), dp(a, 6), dp(a, 10));
-                      if (on) item.setBackground(round(a, 0xFF6D5BF0, 22));
+                      if (on) item.setBackground(round(a, 0xFF3D5FD9, 22));
                       TextView icon = text(a, NAV_ICON[i], 19, 0xFFFFFFFF, false);
                       icon.setAlpha(on ? 1f : 0.75f);
                       item.addView(icon, new LinearLayout.LayoutParams(WRAP, WRAP));
