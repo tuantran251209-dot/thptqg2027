@@ -757,7 +757,8 @@ jobs:
                                   + "• Thêm Lịch học và cài giờ nhắc (đúng giờ hoặc trước 5 đến 120 phút).\n"
                                   + "• Tự tạo, sửa, xóa Nhiệm vụ riêng ở mục Nhiệm vụ.\n"
                                   + "• Tích xong hết Nhiệm vụ hôm nay là tự động điểm danh, cũng làm được ngay trên widget.\n"
-                                  + "• Làm Trắc nghiệm hướng nghiệp rồi Tra cứu trường để chọn nguyện vọng.")
+                                  + "• Làm Trắc nghiệm hướng nghiệp rồi Tra cứu trường để chọn nguyện vọng.\n"
+                                  + "• ỨNG DỤNG ĐƯỢC SÁNG TẠO VÀ PHÁT TRIỂN BỞI TRẦN ĐÌNH TUÂN.")
                           .setPositiveButton("Đã hiểu", null)
                           .show();
               }
@@ -3523,7 +3524,7 @@ jobs:
                   schoolField = new EditText(this);
                   schoolField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
                   schoolField.setSingleLine(true);
-                  schoolField.setHint("Ví dụ: THPT Anh Sơn 1");
+                  schoolField.setHint("Ví dụ: THPT Đô Lương 1");
                   schoolField.setText(Prefs.school(this));
                   schoolField.setTextSize(17);
                   Ui.add(nc, schoolField, 2);
