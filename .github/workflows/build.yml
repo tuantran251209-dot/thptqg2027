@@ -322,6 +322,7 @@ jobs:
               private TextView bigDays;
               private TextView hms;
               private TextView jInfo;
+              private TextView streakChip;
               private LinearLayout jBar;
 
               private LinearLayout statStreak;
@@ -356,32 +357,33 @@ jobs:
                   super.onCreate(savedInstanceState);
                   LinearLayout box = Ui.pageNav(this, null, 0);
 
-                  // ===== Thẻ cá nhân (hero) =====
+                  // ===== Đầu trang gọn: chào + đếm ngược =====
                   LinearLayout hero = new LinearLayout(this);
                   hero.setOrientation(LinearLayout.VERTICAL);
                   int hp = Ui.dp(this, 18);
-                  hero.setPadding(hp, hp, hp, hp + Ui.dp(this, 2));
+                  hero.setPadding(hp, hp, hp, hp);
                   GradientDrawable hg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[]{0xFF1F3A9E, 0xFF2F4FC4, 0xFF3D5FD9});
-                  hg.setCornerRadius(Ui.dp(this, 30));
+                          new int[]{0xFF1F3A9E, 0xFF4F6FF0});
+                  hg.setCornerRadius(Ui.dp(this, 26));
                   hero.setBackground(hg);
 
                   LinearLayout top = new LinearLayout(this);
                   top.setOrientation(LinearLayout.HORIZONTAL);
                   top.setGravity(Gravity.CENTER_VERTICAL);
-                  top.addView(hamburger(), new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
-                  TextView brand = Ui.text(this, "", 20, 0xFFFFFFFF, true);
-                  brand.setLetterSpacing(0.14f);
+                  top.addView(hamburger(), new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
+                  TextView brand = Ui.text(this, "", 18, 0xFFFFFFFF, true);
+                  brand.setLetterSpacing(0.12f);
                   SpannableStringBuilder bs = new SpannableStringBuilder("STUDIX 12");
                   bs.setSpan(new ForegroundColorSpan(0xFFFFC857), 7, 9, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                   brand.setText(bs);
-                  brand.setGravity(Gravity.CENTER);
-                  top.addView(brand, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
-                  TextView bell = Ui.text(this, "🔔", 19, 0xFFFFFFFF, false);
+                  LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                  brp.leftMargin = Ui.dp(this, 12);
+                  top.addView(brand, brp);
+                  TextView bell = Ui.text(this, "🔔", 18, 0xFFFFFFFF, false);
                   bell.setGravity(Gravity.CENTER);
-                  bell.setBackground(Ui.round(this, 0x33FFFFFF, 14));
+                  bell.setBackground(Ui.round(this, 0x33FFFFFF, 12));
                   bell.setOnClickListener(v -> startActivity(new Intent(this, ScheduleActivity.class)));
-                  top.addView(bell, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+                  top.addView(bell, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
                   hero.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
 
                   LinearLayout me = new LinearLayout(this);
@@ -389,96 +391,94 @@ jobs:
                   me.setGravity(Gravity.CENTER_VERTICAL);
                   avatar = new ImageView(this);
                   avatar.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
-                  me.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64)));
+                  me.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
                   LinearLayout nameCol = new LinearLayout(this);
                   nameCol.setOrientation(LinearLayout.VERTICAL);
                   greetSmall = Ui.text(this, "", 13, 0xCCFFFFFF, false);
-                  nameView = Ui.text(this, "", 22, 0xFFFFFFFF, true);
+                  nameView = Ui.text(this, "", 21, 0xFFFFFFFF, true);
                   nameView.setMaxLines(1);
                   nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
                   nameCol.addView(greetSmall);
                   nameCol.addView(nameView);
                   LinearLayout.LayoutParams ncp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
-                  ncp.leftMargin = Ui.dp(this, 14);
+                  ncp.leftMargin = Ui.dp(this, 12);
                   me.addView(nameCol, ncp);
-                  Ui.add(hero, me, 18);
+                  Ui.add(hero, me, 16);
 
-                  mottoView = Ui.text(this, "", 13, 0xFFFFE9A8, false);
+                  mottoView = Ui.text(this, "", 13, 0xCCFFFFFF, false);
                   mottoView.setTypeface(Typeface.create("sans-serif", Typeface.ITALIC));
-                  mottoView.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-                  mottoView.setBackground(Ui.round(this, 0x22FFFFFF, 12));
+                  mottoView.setMaxLines(2);
                   mottoView.setOnClickListener(v -> editMotto());
-                  Ui.add(hero, mottoView, 12);
+                  Ui.add(hero, mottoView, 10);
+
+                  View line = new View(this);
+                  line.setBackgroundColor(0x33FFFFFF);
+                  hero.addView(line, Ui.lp(this, Ui.MATCH, Ui.dp(this, 1), 14));
 
                   LinearLayout num = new LinearLayout(this);
                   num.setOrientation(LinearLayout.HORIZONTAL);
-                  num.setGravity(Gravity.BOTTOM);
-                  bigDays = Ui.text(this, "—", 50, 0xFFFFFFFF, true);
+                  num.setGravity(Gravity.CENTER_VERTICAL);
+                  bigDays = Ui.text(this, "—", 40, 0xFFFFFFFF, true);
                   bigDays.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
                   bigDays.setIncludeFontPadding(false);
-                  TextView lab = Ui.text(this, "ngày nữa là kì thi", 14, 0xCCFFFFFF, true);
-                  lab.setPadding(Ui.dp(this, 10), 0, 0, Ui.dp(this, 6));
+                  TextView lab = Ui.text(this, "ngày nữa đến kì thi", 14, 0xE6FFFFFF, false);
+                  lab.setPadding(Ui.dp(this, 10), 0, 0, 0);
                   num.addView(bigDays, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
-                  num.addView(lab, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
-                  Ui.add(hero, num, 16);
-                  hms = Ui.text(this, "", 14, 0xFFFFFFFF, true);
-                  Ui.add(hero, hms, 2);
-                  jBar = Ui.makeBar(this, 0f, 0xFFFFC857, 0x33FFFFFF);
-                  hero.addView(jBar, Ui.lp(this, Ui.MATCH, Ui.dp(this, 8), 12));
-                  jInfo = Ui.text(this, "", 12, 0xCCFFFFFF, false);
-                  Ui.add(hero, jInfo, 6);
-                  hero.setOnClickListener(v -> startActivity(new Intent(this, PlanActivity.class)));
-                  Ui.add(box, hero, 0);
-
-                  // ===== Việc tiếp theo =====
-                  LinearLayout focus = Ui.makeCard(this);
-                  focus.setOnClickListener(v -> startActivity(new Intent(this, ScheduleActivity.class)));
-                  focusCap = Ui.text(this, "", 11, Ui.BLUE2, true);
-                  focusCap.setLetterSpacing(0.1f);
-                  focus.addView(focusCap);
-                  focusTitle = Ui.text(this, "", 19, Ui.BLUE, true);
-                  Ui.add(focus, focusTitle, 4);
-                  focusSub = Ui.text(this, "", 13, Ui.MUTED, false);
-                  Ui.add(focus, focusSub, 2);
-                  Ui.add(box, focus, 14);
-
-                  // ===== 3 chỉ số nhanh =====
-                  statStreak = statTile("🔥 Chuỗi");
-                  statStreak.setOnClickListener(v -> {
+                  num.addView(lab, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  streakChip = Ui.text(this, "", 13, 0xFFFFFFFF, true);
+                  streakChip.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+                  streakChip.setBackground(Ui.round(this, 0x33FFFFFF, 16));
+                  streakChip.setOnClickListener(v -> {
                       if (Streak.doneToday(this)) startActivity(new Intent(this, StreakActivity.class));
                       else checkIn();
                   });
-                  statTask = statTile("✅ Nhiệm vụ");
-                  statTask.setOnClickListener(v -> startActivity(new Intent(this, TasksActivity.class)));
-                  statGoal = statTile("🎯 Mục tiêu");
-                  statGoal.setOnClickListener(v -> startActivity(new Intent(this, GoalActivity.class)));
-                  Ui.add(box, Ui.equalRow(this, statStreak, statTask, statGoal), 12);
+                  num.addView(streakChip, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  Ui.add(hero, num, 14);
+                  jBar = Ui.makeBar(this, 0f, 0xFFFFC857, 0x33FFFFFF);
+                  hero.addView(jBar, Ui.lp(this, Ui.MATCH, Ui.dp(this, 6), 12));
+                  jInfo = Ui.text(this, "", 12, 0xCCFFFFFF, false);
+                  Ui.add(hero, jInfo, 6);
+                  hms = Ui.text(this, "", 1, 0x00FFFFFF, false); // không hiển thị giây cho đỡ rối mắt
+                  Ui.add(box, hero, 0);
 
-                  // ===== Hôm nay của tôi =====
-                  Ui.add(box, Ui.sectionHeader(this, "Hôm nay của tôi",
-                          v -> startActivity(new Intent(this, TasksActivity.class))), 26);
+                  // ===== Hôm nay =====
+                  Ui.add(box, Ui.sectionHeader(this, "Hôm nay",
+                          v -> startActivity(new Intent(this, TasksActivity.class))), 24);
+                  LinearLayout focus = Ui.makeCard(this);
+                  focus.setOnClickListener(v -> startActivity(new Intent(this, ScheduleActivity.class)));
+                  focusCap = Ui.text(this, "", 11, Ui.BLUE2, true);
+                  focusCap.setLetterSpacing(0.08f);
+                  focus.addView(focusCap);
+                  focusTitle = Ui.text(this, "", 17, Ui.BLUE, true);
+                  Ui.add(focus, focusTitle, 4);
+                  focusSub = Ui.text(this, "", 13, Ui.MUTED, false);
+                  Ui.add(focus, focusSub, 2);
+                  Ui.add(box, focus, 10);
                   tasksCard = new TasksCard(this, this::refreshAll);
-                  Ui.add(box, tasksCard.card, 12);
+                  Ui.add(box, tasksCard.card, 10);
 
-                  // ===== Môn học của tôi =====
-                  Ui.add(box, Ui.sectionHeader(this, "Môn học của tôi", null), 26);
+                  // ===== Môn học =====
+                  Ui.add(box, Ui.sectionHeader(this, "Môn học",
+                          v -> startActivity(new Intent(this, ProgressActivity.class))), 24);
                   subjectBox = new LinearLayout(this);
                   subjectBox.setOrientation(LinearLayout.VERTICAL);
-                  Ui.add(box, subjectBox, 12);
+                  Ui.add(box, subjectBox, 10);
 
                   // ===== Khám phá =====
-                  Ui.add(box, Ui.sectionHeader(this, "Khám phá", null), 26);
+                  Ui.add(box, Ui.sectionHeader(this, "Khám phá", null), 24);
                   LinearLayout ex = Ui.makeCard(this);
-                  ex.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+                  ex.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
+                  row(ex, "🎯", 0xFFFFE9D6, "Mục tiêu điểm", "Đặt điểm cho từng môn",
+                          () -> startActivity(new Intent(this, GoalActivity.class)), true);
                   row(ex, "🗺️", 0xFFE6F0FF, "Lộ trình học", "Hôm nay nên học gì?",
                           () -> startActivity(new Intent(this, PlanActivity.class)), true);
                   row(ex, "🧭", 0xFFEDE3FF, "Hướng nghiệp", "Trắc nghiệm sở thích, năng lực",
                           () -> startActivity(new Intent(this, CareerQuizActivity.class)), true);
-                  row(ex, "🔎", 0xFFE0E8FF, "Tra cứu trường & ngành", "Điểm chuẩn nhiều năm",
+                  row(ex, "🔎", 0xFFE0E8FF, "Tra cứu trường", "Điểm chuẩn nhiều năm",
                           () -> startActivity(new Intent(this, SearchActivity.class)), true);
                   row(ex, "⭐", 0xFFFFF3C4, "Nguyện vọng của tôi", "Danh sách trường đã lưu",
                           () -> startActivity(new Intent(this, WishlistActivity.class)), false);
-                  Ui.add(box, ex, 12);
+                  Ui.add(box, ex, 10);
 
                   buildDrawer();
                   refreshAll();
@@ -796,12 +796,10 @@ jobs:
                   startActivity(i);
               }
 
-              /** Thẻ môn học màu riêng, trượt ngang, kèm thanh tiến độ ôn. */
+              /** Thẻ môn học trắng, đơn giản, trượt ngang, kèm thanh tiến độ ôn. */
               private void fillSubjects() {
                   subjectBox.removeAllViews();
                   String[] cb = Prefs.combo(this);
-                  int[][] cols = {{0xFF3D5FD9, 0xFF8FA8FF}, {0xFF2563EB, 0xFF60A5FA},
-                          {0xFF0E7490, 0xFF38BDF8}, {0xFF1D4ED8, 0xFF7FA2FF}};
                   HorizontalScrollView hs = new HorizontalScrollView(this);
                   hs.setHorizontalScrollBarEnabled(false);
                   LinearLayout row = new LinearLayout(this);
@@ -809,32 +807,23 @@ jobs:
                   for (int i = 0; i < 4; i++) {
                       final String s = cb[i];
                       int[] k = Curriculum.count(this, s);
-                      LinearLayout c = new LinearLayout(this);
-                      c.setOrientation(LinearLayout.VERTICAL);
-                      c.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14));
-                      GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, cols[i]);
-                      g.setCornerRadius(Ui.dp(this, 22));
-                      c.setBackground(g);
-                      c.addView(Ui.text(this, Prefs.emoji(s), 28, 0xFFFFFFFF, false));
-                      TextView name = Ui.text(this, Prefs.shortName(s), 17, 0xFFFFFFFF, true);
+                      LinearLayout c = Ui.makeCard(this);
+                      c.setClickable(true);
+                      c.addView(Ui.text(this, Prefs.emoji(s), 24, Ui.TEXT, false));
+                      TextView name = Ui.text(this, Prefs.shortName(s), 16, Ui.BLUE, true);
                       name.setMaxLines(1);
                       name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                      Ui.add(c, name, 10);
-                      Ui.add(c, Ui.text(this, Curriculum.percent(this, s) + "% đã ôn · " + k[0] + "/" + k[1],
-                              12, 0xE6FFFFFF, false), 2);
-                      c.addView(Ui.makeBar(this, k[1] == 0 ? 0f : (float) k[0] / k[1], 0xFFFFFFFF, 0x44FFFFFF),
-                              Ui.lp(this, Ui.MATCH, Ui.dp(this, 6), 12));
+                      Ui.add(c, name, 8);
+                      Ui.add(c, Ui.text(this, Curriculum.percent(this, s) + "% đã ôn", 12, Ui.MUTED, false), 2);
+                      c.addView(Ui.makeBar(this, k[1] == 0 ? 0f : (float) k[0] / k[1], Ui.BLUE2, 0xFFE8EDFF),
+                              Ui.lp(this, Ui.MATCH, Ui.dp(this, 6), 10));
                       c.setOnClickListener(v -> openSubject(s));
-                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 160), Ui.WRAP);
-                      if (i > 0) lp.leftMargin = Ui.dp(this, 12);
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 132), Ui.WRAP);
+                      if (i > 0) lp.leftMargin = Ui.dp(this, 10);
                       row.addView(c, lp);
                   }
                   hs.addView(row);
                   subjectBox.addView(hs, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-                  TextView change = Ui.text(this, "Đổi 2 môn tự chọn  ›", 14, Ui.BLUE2, true);
-                  change.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 2));
-                  change.setOnClickListener(v -> Ui.pickCombo(MainActivity.this, this::refreshAll));
-                  subjectBox.addView(change, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
               }
 
               private void refreshFocus() {
@@ -874,19 +863,7 @@ jobs:
                   mottoView.setText("“" + Prefs.motto(this) + "”");
                   avatar.setImageBitmap(Avatar.circle(this, Ui.dp(this, 64)));
 
-                  setStat(statStreak, Streak.current(this) + " ngày");
-                  int total = Tasks.today(this).size();
-                  setStat(statTask, Tasks.doneCount(this) + "/" + total);
-                  float sum = 0f;
-                  int n = 0;
-                  for (String s : Prefs.combo(this)) {
-                      float v = Prefs.goal(this, s);
-                      if (v >= 0f) {
-                          sum += v;
-                          n++;
-                      }
-                  }
-                  setStat(statGoal, n == 0 ? "—" : Prefs.fmtVi(sum) + "/" + (n * 10));
+                  streakChip.setText("🔥 " + Streak.current(this) + " ngày");
 
                   refreshFocus();
                   if (tasksCard != null) tasksCard.update();
@@ -904,8 +881,7 @@ jobs:
                   hms.setText(getString(R.string.hms, h, m, s));
                   float f = Countdown.fraction(now);
                   Ui.setBar(jBar, f);
-                  jInfo.setText(String.format(new Locale("vi", "VN"), "%.1f", f * 100f) + "% chặng đường · ≈ "
-                          + Countdown.weeksLeft(now) + " tuần · " + Countdown.monthsLeft(now) + " tháng · thi 11/06/2027");
+                  jInfo.setText(String.format(new Locale("vi", "VN"), "%.1f", f * 100f) + "% chặng đường · thi 11/06/2027");
               }
           }
           EOF_SRC
@@ -2042,33 +2018,29 @@ jobs:
               static final String[] NAV_ICON = {"🏠", "📝", "📚", "⏰", "☰"};
               static final String[] NAV_LABEL = {"Trang chủ", "Nhiệm vụ", "Ôn luyện", "Lịch học", "Mở rộng"};
 
-              /** Thanh điều hướng nổi dạng viên thuốc: mục đang mở hiện cả biểu tượng lẫn tên. */
+              /** Thanh điều hướng phẳng, nền trắng: biểu tượng trên, tên dưới. */
               static LinearLayout bottomNav(final Activity a, final int selected) {
                   LinearLayout bar = new LinearLayout(a);
                   bar.setOrientation(LinearLayout.HORIZONTAL);
-                  bar.setGravity(Gravity.CENTER_VERTICAL);
-                  bar.setBackground(round(a, 0xFF1F3A9E, 30));
-                  bar.setElevation(dp(a, 12));
-                  bar.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
+                  bar.setBackgroundColor(0xFFFFFFFF);
+                  bar.setElevation(dp(a, 8));
+                  bar.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), dp(a, 6));
                   for (int i = 0; i < NAV_ICON.length; i++) {
                       final int tab = i;
                       boolean on = i == selected;
                       LinearLayout item = new LinearLayout(a);
-                      item.setOrientation(LinearLayout.HORIZONTAL);
-                      item.setGravity(Gravity.CENTER);
-                      item.setPadding(dp(a, 6), dp(a, 10), dp(a, 6), dp(a, 10));
-                      if (on) item.setBackground(round(a, 0xFF3D5FD9, 22));
-                      TextView icon = text(a, NAV_ICON[i], 19, 0xFFFFFFFF, false);
-                      icon.setAlpha(on ? 1f : 0.75f);
-                      item.addView(icon, new LinearLayout.LayoutParams(WRAP, WRAP));
-                      if (on) {
-                          TextView label = text(a, NAV_LABEL[i], 12, 0xFFFFFFFF, true);
-                          label.setMaxLines(1);
-                          label.setPadding(dp(a, 6), 0, 0, 0);
-                          item.addView(label, new LinearLayout.LayoutParams(WRAP, WRAP));
-                      }
+                      item.setOrientation(LinearLayout.VERTICAL);
+                      item.setGravity(Gravity.CENTER_HORIZONTAL);
+                      TextView icon = text(a, NAV_ICON[i], 20, TEXT, false);
+                      icon.setGravity(Gravity.CENTER);
+                      icon.setBackground(round(a, on ? 0xFFE0E7FF : 0x00FFFFFF, 14));
+                      item.addView(icon, new LinearLayout.LayoutParams(dp(a, 56), dp(a, 32)));
+                      TextView label = text(a, NAV_LABEL[i], 11, on ? BLUE : MUTED, on);
+                      label.setGravity(Gravity.CENTER);
+                      label.setMaxLines(1);
+                      item.addView(label, lp(a, WRAP, WRAP, 2));
                       item.setOnClickListener(v -> navigate(a, tab, selected));
-                      bar.addView(item, new LinearLayout.LayoutParams(on ? 0 : 0, WRAP, on ? 2.4f : 1f));
+                      bar.addView(item, new LinearLayout.LayoutParams(0, WRAP, 1f));
                   }
                   return bar;
               }
@@ -2104,27 +2076,22 @@ jobs:
                   LinearLayout root = new LinearLayout(a);
                   root.setOrientation(LinearLayout.VERTICAL);
                   root.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1f));
-                  LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(MATCH, WRAP);
-                  np.setMargins(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 12));
-                  root.addView(bottomNav(a, tab), np);
+                  root.addView(bottomNav(a, tab), new LinearLayout.LayoutParams(MATCH, WRAP));
                   a.setContentView(root);
                   return box;
               }
 
               // ================================================================ Thành phần giao diện mới
 
-              /** Tiêu đề mục kèm nút "Xem thêm →" (more = null thì không có nút). */
+              /** Tiêu đề mục gọn, kèm liên kết "Tất cả ›" bên phải (more = null thì không có). */
               static LinearLayout sectionHeader(Context c, String title, View.OnClickListener more) {
                   LinearLayout r = new LinearLayout(c);
                   r.setOrientation(LinearLayout.HORIZONTAL);
                   r.setGravity(Gravity.CENTER_VERTICAL);
-                  r.addView(text(c, title, 22, BLUE, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+                  r.addView(text(c, title, 18, BLUE, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
                   if (more != null) {
-                      TextView t = text(c, "Xem thêm  →", 14, BLUE2, false);
-                      t.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
-                      GradientDrawable g = round(c, 0xFFF1F4FF, 18);
-                      g.setStroke(dp(c, 1.5f), 0xFF9FB0F0);
-                      t.setBackground(g);
+                      TextView t = text(c, "Tất cả  ›", 14, BLUE2, true);
+                      t.setPadding(dp(c, 8), dp(c, 4), 0, dp(c, 4));
                       t.setOnClickListener(more);
                       r.addView(t, new LinearLayout.LayoutParams(WRAP, WRAP));
                   }
@@ -4889,26 +4856,27 @@ jobs:
                   this.onChange = onChange;
                   card = new LinearLayout(a);
                   card.setOrientation(LinearLayout.VERTICAL);
-                  int p = Ui.dp(a, 12);
+                  int p = Ui.dp(a, 14);
                   card.setPadding(p, p, p, p);
-                  card.setBackground(Ui.round(a, 0xFFE4E9FB, 26));
+                  GradientDrawable cg = Ui.round(a, 0xFFFFFFFF, 20);
+                  cg.setStroke(Ui.dp(a, 1), 0xFFE6EBFA);
+                  card.setBackground(cg);
 
                   LinearLayout head = new LinearLayout(a);
                   head.setOrientation(LinearLayout.HORIZONTAL);
                   head.setGravity(Gravity.CENTER_VERTICAL);
-                  head.setPadding(Ui.dp(a, 6), Ui.dp(a, 2), Ui.dp(a, 6), Ui.dp(a, 10));
-                  title = Ui.text(a, "", 17, Ui.BLUE, true);
+                  head.setPadding(0, 0, 0, Ui.dp(a, 4));
+                  title = Ui.text(a, "", 15, Ui.MUTED, true);
                   pill = Ui.text(a, "", 13, Ui.BLUE2, true);
                   pill.setPadding(Ui.dp(a, 12), Ui.dp(a, 5), Ui.dp(a, 12), Ui.dp(a, 5));
-                  pill.setBackground(Ui.round(a, 0xFFFFFFFF, 16));
+                  pill.setBackground(Ui.round(a, 0xFFE8EDFF, 16));
                   head.addView(title, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
                   head.addView(pill, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
                   card.addView(head, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
 
                   LinearLayout inner = new LinearLayout(a);
                   inner.setOrientation(LinearLayout.VERTICAL);
-                  inner.setBackground(Ui.round(a, 0xFFFFFFFF, 20));
-                  inner.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 8));
+                  inner.setPadding(0, 0, 0, 0);
                   list = new LinearLayout(a);
                   list.setOrientation(LinearLayout.VERTICAL);
                   inner.addView(list, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
@@ -4925,10 +4893,6 @@ jobs:
                   inner.addView(add, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
                   Ui.add(card, inner, 0);
 
-                  TextView hint = Ui.text(a, "Chạm để tích hoàn thành, nhấn giữ để sửa. Tích xong hết là tự điểm danh 🔥",
-                          12, Ui.MUTED, false);
-                  hint.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
-                  Ui.add(card, hint, 10);
                   update();
               }
 
@@ -4993,7 +4957,7 @@ jobs:
                   List<Tasks.Task> tasks = Tasks.today(a);
                   int done = Tasks.doneCount(a);
                   Calendar cal = Calendar.getInstance();
-                  title.setText("Hôm nay · " + DOW[cal.get(Calendar.DAY_OF_WEEK) - 1] + ", "
+                  title.setText(DOW[cal.get(Calendar.DAY_OF_WEEK) - 1] + ", "
                           + String.format(Locale.US, "%02d/%02d", cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.MONTH) + 1));
                   pill.setText(done + "/" + tasks.size() + " xong");
                   if (tasks.isEmpty()) {
