@@ -3,18 +3,18 @@
 #  Dán tệp này vào GitHub tại đường dẫn: .github/workflows/build.yml
 #  GitHub sẽ tự tạo ứng dụng và đưa tệp APK vào mục "Releases".
 #
-#  Bản 1.1:
-#   - Biểu tượng mới: dấu vô cực xanh - trắng - bạc.
-#   - Chuỗi điểm danh mỗi ngày học (điểm chăm chỉ, kỷ lục, lịch tháng, huy hiệu).
-#   - Bấm vào trường: xem điểm chuẩn NGAY TRONG ỨNG DỤNG, chọn năm 2022-2026
-#     và các phương thức khác (học bạ, ĐGNL HSA, ĐGNL V-ACT, đánh giá tư duy TSA,
-#     xét tuyển kết hợp/chứng chỉ, đề án tuyển sinh 2027).
+#  Bản 1.2 (thêm so với 1.1):
+#   - Nút 3 gạch góc trái: menu hồ sơ, chỉnh sửa thông tin, thêm widget...
+#   - Hồ sơ có tên, trường, ngày sinh, ảnh đại diện.
+#   - Trắc nghiệm hướng nghiệp (sở thích, năng lực, thần số học) gợi ý nhóm ngành.
+#   - Tiến độ ôn tập theo từng bài lớp 12 (Kết nối tri thức), có thể thêm bài riêng.
+#   - Lộ trình học theo mục tiêu điểm và tiến độ từng ngày.
+#   - Lịch học hằng ngày có thông báo nhắc giờ trên điện thoại.
+#   - Widget nhiệm vụ: tích hoàn thành là tự điểm danh ngay trên màn hình chính.
 #
-#  Muốn đổi ngày thi / ngày khai giảng: sửa tệp Countdown.java
-#    (dòng c.set(2027, Calendar.JUNE, 11, ...) và c.set(2026, Calendar.SEPTEMBER, 5, ...))
-#  và các chuỗi ngày trong strings.xml (widget_date, exam_date, journey_start, journey_exam).
-#  Dữ liệu điểm chuẩn nằm ở tệp app/src/main/assets/truong_2026.csv (thêm trường = thêm 1 dòng).
-#  Bấm Commit là có APK mới.
+#  Mục lục bài học: app/src/main/assets/chuong_trinh_12.txt (thêm dòng là thêm bài).
+#  Điểm chuẩn: app/src/main/assets/truong_2026.csv.
+#  Đổi ngày thi / khai giảng: tệp Countdown.java và strings.xml.
 # =====================================================================
 name: Build APK
 
@@ -63,7 +63,6 @@ jobs:
 
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
               <application
@@ -88,18 +87,14 @@ jobs:
                   <activity android:name=".SearchActivity" android:exported="false" />
                   <activity android:name=".WishlistActivity" android:exported="false" />
                   <activity android:name=".StreakActivity" android:exported="false" />
-                  <activity android:name=".CareerActivity" android:exported="false" />
+                  <activity android:name=".PlanActivity" android:exported="false" />
+                  <activity android:name=".CareerQuizActivity" android:exported="false" />
                   <activity android:name=".ScheduleActivity" android:exported="false" />
                   <activity
                       android:name=".SchoolDetailActivity"
                       android:configChanges="orientation|screenSize|keyboardHidden"
                       android:exported="false" />
 
-                  <receiver android:name=".StudyReminderReceiver" android:exported="false" />
-                  <receiver android:name=".TaskWidget" android:exported="true" android:label="Nhiệm vụ hôm nay">
-                      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/task_widget_info" />
-                  </receiver>
                   <receiver
                       android:name=".CountdownWidget"
                       android:exported="true"
@@ -112,6 +107,27 @@ jobs:
                       <meta-data
                           android:name="android.appwidget.provider"
                           android:resource="@xml/countdown_widget_info" />
+                  </receiver>
+                  <receiver
+                      android:name=".TaskWidget"
+                      android:exported="true"
+                      android:label="@string/task_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/task_widget_info" />
+                  </receiver>
+
+                  <receiver android:name=".ReminderReceiver" android:exported="false" />
+
+                  <receiver android:name=".BootReceiver" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      </intent-filter>
                   </receiver>
               </application>
           </manifest>
@@ -264,6 +280,7 @@ jobs:
           package vn.thpt2027.countdown;
 
           import android.app.Activity;
+          import android.app.AlertDialog;
           import android.appwidget.AppWidgetManager;
           import android.content.ComponentName;
           import android.content.Intent;
@@ -274,9 +291,14 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.FrameLayout;
           import android.widget.ImageView;
           import android.widget.LinearLayout;
+          import android.widget.ScrollView;
           import android.widget.TextView;
+          import android.widget.Toast;
 
           import java.util.Calendar;
 
@@ -288,10 +310,20 @@ jobs:
               private TextView hms;
               private Ui.Journey journey;
               private StreakCard streakCard;
+              private TasksCard tasksCard;
               private final TextView[] chips = new TextView[4];
               private LinearLayout tileGoal;
               private LinearLayout tileProg;
+              private LinearLayout tileSched;
               private LinearLayout tileWish;
+
+              // Menu bên trái (3 gạch)
+              private FrameLayout drawerLayer;
+              private View scrim;
+              private ScrollView panel;
+              private LinearLayout panelBox;
+              private int panelW;
+              private boolean drawerOpen;
 
               private final Handler handler = new Handler(Looper.getMainLooper());
               private final Runnable tick = new Runnable() {
@@ -307,34 +339,25 @@ jobs:
                   super.onCreate(savedInstanceState);
                   LinearLayout box = Ui.page(this, null, false);
 
-                  // --- Đầu trang: menu 3 gạch + ảnh, lời chào, tên ---
+                  // --- Đầu trang: nút 3 gạch, lời chào, ảnh ---
                   LinearLayout head = new LinearLayout(this);
                   head.setOrientation(LinearLayout.HORIZONTAL);
                   head.setGravity(Gravity.CENTER_VERTICAL);
-                  TextView menu = Ui.text(this, "☰", 27, Ui.BLUE, true);
-                  menu.setGravity(Gravity.CENTER);
-                  menu.setContentDescription("Mở menu");
-                  menu.setPadding(0, 0, Ui.dp(this, 12), 0);
-                  menu.setOnClickListener(v -> showDrawer());
-                  head.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 52)));
-                  LinearLayout profileTap = new LinearLayout(this);
-                  profileTap.setOrientation(LinearLayout.HORIZONTAL);
-                  profileTap.setGravity(Gravity.CENTER_VERTICAL);
-                  profileTap.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
-                  avatar = new ImageView(this);
-                  profileTap.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
+                  head.addView(hamburger(), new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
                   LinearLayout col = new LinearLayout(this);
                   col.setOrientation(LinearLayout.VERTICAL);
                   greet = Ui.text(this, "", 13, Ui.MUTED, false);
-                  nameView = Ui.text(this, "", 22, Ui.BLUE, true);
+                  nameView = Ui.text(this, "", 21, Ui.BLUE, true);
+                  nameView.setMaxLines(1);
+                  nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
                   col.addView(greet);
                   col.addView(nameView);
                   LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
                   cp.leftMargin = Ui.dp(this, 14);
-                  profileTap.addView(col, cp);
-                  TextView edit = Ui.text(this, "✎", 22, Ui.BLUE2, false);
-                  profileTap.addView(edit, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
-                  head.addView(profileTap, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  head.addView(col, cp);
+                  avatar = new ImageView(this);
+                  avatar.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+                  head.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
                   box.addView(head, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
 
                   // --- Thẻ đếm ngược ---
@@ -367,9 +390,11 @@ jobs:
                   hero.addView(pill, Ui.lp(this, Ui.WRAP, Ui.WRAP, 12));
                   Ui.add(box, hero, 18);
 
-                  // --- Chuỗi điểm danh ---
-                  streakCard = new StreakCard(this, true, null);
+                  // --- Chuỗi điểm danh + nhiệm vụ hôm nay ---
+                  streakCard = new StreakCard(this, true, () -> TaskWidget.updateAll(MainActivity.this));
                   Ui.add(box, streakCard.card, 16);
+                  tasksCard = new TasksCard(this, this::refreshAll);
+                  Ui.add(box, tasksCard.card, 16);
 
                   // --- Chặng đường ---
                   journey = new Ui.Journey(this);
@@ -406,64 +431,250 @@ jobs:
                           v -> startActivity(new Intent(this, GoalActivity.class)));
                   tileProg = Ui.tile(this, "📚", "Tiến độ ôn", "", 0xFFDDF5E6,
                           v -> startActivity(new Intent(this, ProgressActivity.class)));
+                  LinearLayout tilePlan = Ui.tile(this, "🗺️", "Lộ trình học", "Hôm nay học gì?", 0xFFE6F0FF,
+                          v -> startActivity(new Intent(this, PlanActivity.class)));
+                  tileSched = Ui.tile(this, "⏰", "Lịch học", "", 0xFFFDE3EC,
+                          v -> startActivity(new Intent(this, ScheduleActivity.class)));
+                  LinearLayout tileCareer = Ui.tile(this, "🧭", "Hướng nghiệp", "Trắc nghiệm, thần số học", 0xFFEDE3FF,
+                          v -> startActivity(new Intent(this, CareerQuizActivity.class)));
                   LinearLayout tileSearch = Ui.tile(this, "🔎", "Tra cứu trường", "Điểm chuẩn nhiều năm", 0xFFE0E8FF,
                           v -> startActivity(new Intent(this, SearchActivity.class)));
                   tileWish = Ui.tile(this, "⭐", "Nguyện vọng", "", 0xFFFFF3C4,
                           v -> startActivity(new Intent(this, WishlistActivity.class)));
+                  LinearLayout tileProfile = Ui.tile(this, "👤", "Hồ sơ", "Tên, ngày sinh, ảnh", 0xFFDDF1F5,
+                          v -> startActivity(new Intent(this, ProfileActivity.class)));
                   addTileRow(box, tileGoal, tileProg, 18);
-                  addTileRow(box, tileSearch, tileWish, 12);
+                  addTileRow(box, tilePlan, tileSched, 12);
+                  addTileRow(box, tileCareer, tileSearch, 12);
+                  addTileRow(box, tileWish, tileProfile, 12);
 
-                  LinearLayout tileCareer = Ui.tile(this, "🧭", "Ngành nghề phù hợp", "Khám phá sở thích và năng lực", 0xFFEDE4FF,
-                          v -> startActivity(new Intent(this, CareerActivity.class)));
-                  LinearLayout tileSchedule = Ui.tile(this, "🗓", "Lịch học cá nhân", "Tạo lịch và nhắc giờ học", 0xFFDDF5F5,
-                          v -> startActivity(new Intent(this, ScheduleActivity.class)));
-                  addTileRow(box, tileCareer, tileSchedule, 12);
-
-                  Ui.add(box, Ui.button(this, "Hồ sơ của tôi (tên, ảnh, biểu tượng)", Ui.BLUE, v ->
-                          startActivity(new Intent(this, ProfileActivity.class))), 18);
-
-                  if (Build.VERSION.SDK_INT >= 26) {
-                      final AppWidgetManager m = getSystemService(AppWidgetManager.class);
-                      if (m != null && m.isRequestPinAppWidgetSupported()) {
-                          Ui.add(box, Ui.button(this, getString(R.string.pin_widget), Ui.BLUE2, v ->
-                                  m.requestPinAppWidget(
-                                          new ComponentName(MainActivity.this, CountdownWidget.class),
-                                          null, null)), 10);
-                      }
-                      Ui.add(box, Ui.button(this, "Thêm widget nhiệm vụ hoàn thành", Ui.BLUE2, v ->
-                              m.requestPinAppWidget(new ComponentName(MainActivity.this, TaskWidget.class), null, null)), 8);
-                  }
-
+                  buildDrawer();
                   refreshAll();
                   render();
                   CountdownWidget.updateAll(this);
               }
 
-              private void showDrawer() {
-                  final String[] items = {
-                          "✎  Chỉnh sửa hồ sơ",
-                          "🎯  Mục tiêu điểm và lộ trình",
-                          "📚  Tiến độ ôn tập chi tiết",
-                          "🧭  Gợi ý ngành nghề",
-                          "🗓  Lịch học và thông báo",
-                          "🔥  Chuỗi điểm danh"
-                  };
-                  new android.app.AlertDialog.Builder(this)
-                          .setTitle((Prefs.name(this).length() == 0 ? "Hồ sơ học sinh" : Prefs.name(this))
-                                  + "\nLớp 12 · THPT 2027")
-                          .setItems(items, (d, which) -> {
-                              Intent i;
-                              if (which == 0) i = new Intent(this, ProfileActivity.class);
-                              else if (which == 1) i = new Intent(this, GoalActivity.class);
-                              else if (which == 2) i = new Intent(this, ProgressActivity.class);
-                              else if (which == 3) i = new Intent(this, CareerActivity.class);
-                              else if (which == 4) i = new Intent(this, ScheduleActivity.class);
-                              else i = new Intent(this, StreakActivity.class);
-                              startActivity(i);
-                          })
-                          .setNegativeButton("Đóng", null)
+              // ---------------------------------------------------------------- Menu 3 gạch
+
+              private LinearLayout hamburger() {
+                  LinearLayout b = new LinearLayout(this);
+                  b.setOrientation(LinearLayout.VERTICAL);
+                  b.setGravity(Gravity.CENTER);
+                  b.setBackground(Ui.round(this, Ui.BLUE, 14));
+                  b.setElevation(Ui.dp(this, 3));
+                  for (int i = 0; i < 3; i++) {
+                      View bar = new View(this);
+                      bar.setBackground(Ui.round(this, 0xFFFFFFFF, 2));
+                      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 3));
+                      if (i > 0) p.topMargin = Ui.dp(this, 5);
+                      b.addView(bar, p);
+                  }
+                  b.setOnClickListener(v -> openDrawer());
+                  return b;
+              }
+
+              private void buildDrawer() {
+                  ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+                  drawerLayer = new FrameLayout(this);
+                  drawerLayer.setVisibility(View.GONE);
+                  drawerLayer.setClickable(true);
+
+                  scrim = new View(this);
+                  scrim.setBackgroundColor(0x88000000);
+                  scrim.setOnClickListener(v -> closeDrawer());
+                  drawerLayer.addView(scrim, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+
+                  panelW = (int) (getResources().getDisplayMetrics().widthPixels * 0.84f);
+                  panel = new ScrollView(this);
+                  panel.setBackgroundColor(0xFFF5F6FC);
+                  panel.setElevation(Ui.dp(this, 16));
+                  panelBox = new LinearLayout(this);
+                  panelBox.setOrientation(LinearLayout.VERTICAL);
+                  panel.addView(panelBox, new ViewGroup.LayoutParams(Ui.MATCH, Ui.WRAP));
+                  drawerLayer.addView(panel, new FrameLayout.LayoutParams(panelW, Ui.MATCH));
+
+                  content.addView(drawerLayer, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+              }
+
+              private void openDrawer() {
+                  fillDrawer();
+                  drawerLayer.setVisibility(View.VISIBLE);
+                  panel.setTranslationX(-panelW);
+                  panel.animate().translationX(0).setDuration(220).start();
+                  scrim.setAlpha(0f);
+                  scrim.animate().alpha(1f).setDuration(220).start();
+                  drawerOpen = true;
+              }
+
+              private void closeDrawer() {
+                  if (!drawerOpen) return;
+                  drawerOpen = false;
+                  scrim.animate().alpha(0f).setDuration(180).start();
+                  panel.animate().translationX(-panelW).setDuration(180)
+                          .withEndAction(() -> drawerLayer.setVisibility(View.GONE)).start();
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (drawerOpen) closeDrawer();
+                  else super.onBackPressed();
+              }
+
+              private void fillDrawer() {
+                  panelBox.removeAllViews();
+
+                  // Đầu menu: ảnh, tên, lớp, nút chỉnh sửa
+                  LinearLayout header = new LinearLayout(this);
+                  header.setOrientation(LinearLayout.VERTICAL);
+                  int hp = Ui.dp(this, 20);
+                  header.setPadding(hp, hp, hp, hp);
+                  GradientDrawable hg = new GradientDrawable();
+                  hg.setColor(Ui.BLUE);
+                  float r = Ui.dp(this, 34);
+                  hg.setCornerRadii(new float[]{0, 0, 0, 0, r, r, 0, 0});
+                  header.setBackground(hg);
+
+                  LinearLayout top = new LinearLayout(this);
+                  top.setOrientation(LinearLayout.HORIZONTAL);
+                  top.setGravity(Gravity.CENTER_VERTICAL);
+                  ImageView av = new ImageView(this);
+                  av.setImageBitmap(Avatar.circle(this, Ui.dp(this, 76)));
+                  top.addView(av, new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76)));
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  String name = Prefs.name(this);
+                  TextView nm = Ui.text(this, name.length() > 0 ? name : "Học sinh THPT", 20, 0xFFFFFFFF, true);
+                  nm.setMaxLines(2);
+                  TextView badge = Ui.text(this, "🔖  Lớp 12", 14, 0xFFFFFFFF, true);
+                  badge.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+                  badge.setBackground(Ui.round(this, 0x33FFFFFF, 18));
+                  col.addView(nm);
+                  col.addView(badge, Ui.lp(this, Ui.WRAP, Ui.WRAP, 8));
+                  LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                  cp.leftMargin = Ui.dp(this, 14);
+                  top.addView(col, cp);
+                  header.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  TextView edit = Ui.text(this, "✎  Chỉnh sửa hồ sơ", 16, Ui.BLUE, true);
+                  edit.setGravity(Gravity.CENTER);
+                  edit.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+                  edit.setBackground(Ui.round(this, 0xFFFFFFFF, 14));
+                  edit.setOnClickListener(v -> go(ProfileActivity.class));
+                  header.addView(edit, Ui.lp(this, Ui.MATCH, Ui.WRAP, 18));
+                  panelBox.addView(header, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  section("TÀI KHOẢN");
+                  LinearLayout g1 = group();
+                  row(g1, "👤", 0xFFE9E5FF, "Thông tin cá nhân", "Tên, ngày sinh, trường", () -> go(ProfileActivity.class), true);
+                  row(g1, "🖼️", 0xFFFDE3EC, "Ảnh và biểu tượng ứng dụng", "Đổi ảnh đại diện, tạo biểu tượng", () -> go(ProfileActivity.class), false);
+
+                  section("HỌC TẬP");
+                  LinearLayout g2 = group();
+                  row(g2, "🎯", 0xFFFFE9D6, "Mục tiêu điểm thi", "", () -> go(GoalActivity.class), true);
+                  row(g2, "📚", 0xFFDDF5E6, "Tiến độ ôn tập", "Theo từng bài lớp 12", () -> go(ProgressActivity.class), true);
+                  row(g2, "🗺️", 0xFFE6F0FF, "Lộ trình học", "Kế hoạch theo mục tiêu điểm", () -> go(PlanActivity.class), true);
+                  row(g2, "⏰", 0xFFFDE3EC, "Lịch học và nhắc giờ", "Thông báo hằng ngày", () -> go(ScheduleActivity.class), true);
+                  row(g2, "🔥", 0xFFFFE7CC, "Chuỗi điểm danh", "Lịch tháng, huy hiệu", () -> go(StreakActivity.class), false);
+
+                  section("KHÁM PHÁ");
+                  LinearLayout g3 = group();
+                  row(g3, "🧭", 0xFFEDE3FF, "Trắc nghiệm hướng nghiệp", "Sở thích, năng lực, thần số học", () -> go(CareerQuizActivity.class), true);
+                  row(g3, "🔎", 0xFFE0E8FF, "Tra cứu trường và ngành", "Điểm chuẩn nhiều năm", () -> go(SearchActivity.class), true);
+                  row(g3, "⭐", 0xFFFFF3C4, "Nguyện vọng của tôi", "", () -> go(WishlistActivity.class), false);
+
+                  section("TIỆN ÍCH");
+                  LinearLayout g4 = group();
+                  row(g4, "⏳", 0xFFDDF1F5, "Thêm widget đếm ngược", "Ra màn hình chính", () -> pinWidget(CountdownWidget.class), true);
+                  row(g4, "✅", 0xFFDDF5E6, "Thêm widget nhiệm vụ", "Tích hoàn thành để điểm danh", () -> pinWidget(TaskWidget.class), false);
+
+                  section("HỖ TRỢ");
+                  LinearLayout g5 = group();
+                  row(g5, "💡", 0xFFE0F7FA, "Hướng dẫn nhanh", "", this::showHelp, false);
+
+                  panelBox.addView(new View(this), new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 24)));
+              }
+
+              private void go(Class<?> cls) {
+                  closeDrawer();
+                  startActivity(new Intent(this, cls));
+              }
+
+              private void section(String title) {
+                  TextView t = Ui.text(this, title, 13, Ui.MUTED, true);
+                  t.setLetterSpacing(0.08f);
+                  t.setPadding(Ui.dp(this, 20), Ui.dp(this, 22), 0, Ui.dp(this, 8));
+                  panelBox.addView(t, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+              }
+
+              private LinearLayout group() {
+                  LinearLayout g = new LinearLayout(this);
+                  g.setOrientation(LinearLayout.VERTICAL);
+                  g.setBackground(Ui.round(this, 0xFFFFFFFF, 18));
+                  g.setElevation(Ui.dp(this, 2));
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+                  p.leftMargin = Ui.dp(this, 16);
+                  p.rightMargin = Ui.dp(this, 16);
+                  panelBox.addView(g, p);
+                  return g;
+              }
+
+              private void row(LinearLayout g, String emoji, int tint, String title, String sub,
+                               final Runnable action, boolean divider) {
+                  LinearLayout r = new LinearLayout(this);
+                  r.setOrientation(LinearLayout.HORIZONTAL);
+                  r.setGravity(Gravity.CENTER_VERTICAL);
+                  int p = Ui.dp(this, 14);
+                  r.setPadding(p, p, p, p);
+                  TextView icon = Ui.text(this, emoji, 20, Ui.TEXT, false);
+                  icon.setGravity(Gravity.CENTER);
+                  icon.setBackground(Ui.round(this, tint, 14));
+                  r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  col.addView(Ui.text(this, title, 16, Ui.TEXT, true));
+                  if (sub.length() > 0) col.addView(Ui.text(this, sub, 12, Ui.MUTED, false));
+                  LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                  cp.leftMargin = Ui.dp(this, 14);
+                  r.addView(col, cp);
+                  r.addView(Ui.text(this, "›", 24, Ui.MUTED, false), new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  r.setOnClickListener(v -> action.run());
+                  g.addView(r, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                  if (divider) {
+                      View d = new View(this);
+                      d.setBackgroundColor(0xFFEEF0F8);
+                      LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 1));
+                      dp.leftMargin = Ui.dp(this, 74);
+                      g.addView(d, dp);
+                  }
+              }
+
+              private void pinWidget(Class<?> cls) {
+                  closeDrawer();
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      AppWidgetManager m = getSystemService(AppWidgetManager.class);
+                      if (m != null && m.isRequestPinAppWidgetSupported()) {
+                          m.requestPinAppWidget(new ComponentName(this, cls), null, null);
+                          return;
+                      }
+                  }
+                  Toast.makeText(this, "Nhấn giữ vào chỗ trống trên màn hình chính, chọn Tiện ích rồi tìm THPT 2027",
+                          Toast.LENGTH_LONG).show();
+              }
+
+              private void showHelp() {
+                  new AlertDialog.Builder(this)
+                          .setTitle("Hướng dẫn nhanh")
+                          .setMessage("• Nhập tên, ngày sinh, ảnh ở mục Thông tin cá nhân.\n"
+                                  + "• Đặt Mục tiêu điểm, rồi xem Lộ trình học để biết mỗi ngày nên học gì.\n"
+                                  + "• Tích từng bài đã học ở Tiến độ ôn.\n"
+                                  + "• Thêm Lịch học để nhận thông báo đúng giờ.\n"
+                                  + "• Tích xong hết Nhiệm vụ hôm nay là tự động điểm danh, cũng làm được ngay trên widget.\n"
+                                  + "• Làm Trắc nghiệm hướng nghiệp rồi Tra cứu trường để chọn nguyện vọng.")
+                          .setPositiveButton("Đã hiểu", null)
                           .show();
               }
+
+              // ---------------------------------------------------------------- Màn hình chính
 
               private void addTileRow(LinearLayout box, LinearLayout left, LinearLayout right, float top) {
                   LinearLayout row = new LinearLayout(this);
@@ -483,6 +694,8 @@ jobs:
                   refreshAll();
                   handler.post(tick);
                   CountdownWidget.updateAll(this);
+                  TaskWidget.updateAll(this);
+                  Reminders.scheduleAll(this);
               }
 
               @Override
@@ -491,33 +704,38 @@ jobs:
                   handler.removeCallbacks(tick);
               }
 
-              /** Làm mới phần ít thay đổi: lời chào, ảnh, điểm danh, tổ hợp, mục tiêu, tiến độ, nguyện vọng. */
+              /** Làm mới phần ít thay đổi: lời chào, ảnh, điểm danh, nhiệm vụ, tổ hợp, mục tiêu, tiến độ. */
               private void refreshAll() {
                   int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
                   String g = h < 11 ? "Chào buổi sáng" : (h < 14 ? "Chào buổi trưa" : (h < 18 ? "Chào buổi chiều" : "Chào buổi tối"));
                   greet.setText(g);
                   String name = Prefs.name(this);
-                  nameView.setText(name.length() > 0 ? name : "Chạm để nhập tên");
-                  avatar.setImageBitmap(Avatar.circle(this, Ui.dp(this, 56)));
+                  nameView.setText(name.length() > 0 ? name : "Chạm menu để nhập tên");
+                  avatar.setImageBitmap(Avatar.circle(this, Ui.dp(this, 48)));
                   if (streakCard != null) streakCard.update();
+                  if (tasksCard != null) tasksCard.update();
 
                   String[] cb = Prefs.combo(this);
                   for (int i = 0; i < 4; i++) chips[i].setText(Prefs.shortName(cb[i]));
 
                   float sum = 0f;
                   int n = 0;
-                  int prog = 0;
+                  int done = 0;
+                  int total = 0;
                   for (String s : cb) {
                       float v = Prefs.goal(this, s);
                       if (v >= 0f) {
                           sum += v;
                           n++;
                       }
-                      prog += Prefs.progress(this, s);
+                      int[] k = Curriculum.count(this, s);
+                      done += k[0];
+                      total += k[1];
                   }
                   Ui.setTileSub(tileGoal, n == 0 ? "Chưa đặt mục tiêu"
                           : "Tổng " + Prefs.fmt(sum) + "/" + (n * 10));
-                  Ui.setTileSub(tileProg, Math.round(prog / 4f) + "% hoàn thành");
+                  Ui.setTileSub(tileProg, (total == 0 ? 0 : Math.round(100f * done / total)) + "% hoàn thành");
+                  Ui.setTileSub(tileSched, Reminders.forToday(this).size() + " lịch hôm nay");
                   int w = Prefs.wishes(this).size();
                   Ui.setTileSub(tileWish, w == 0 ? "Chưa lưu trường nào" : w + " trường đã lưu");
               }
@@ -907,6 +1125,8 @@ jobs:
               <string name="journey_start">Từ khai giảng 05/09/2026</string>
               <string name="journey_exam">Ngày thi: 11/06/2027</string>
               <string name="pin_widget">Thêm widget ra màn hình chính</string>
+              <string name="task_widget_name">Nhiệm vụ và điểm danh THPT 2027</string>
+              <string name="task_widget_desc">Tích hoàn thành nhiệm vụ trong ngày và điểm danh ngay trên màn hình chính</string>
           </resources>
           EOF_SRC
           mkdir -p "$(dirname 'app/src/main/res/values/themes.xml')"
@@ -937,81 +1157,7 @@ jobs:
               android:updatePeriodMillis="1800000"
               android:widgetCategory="home_screen|keyguard" />
           EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/TaskWidget.java')"
-          cat > 'app/src/main/java/vn/thpt2027/countdown/TaskWidget.java' <<'EOF_SRC'
-          package vn.thpt2027.countdown;
-
-          import android.app.PendingIntent;
-          import android.appwidget.AppWidgetManager;
-          import android.appwidget.AppWidgetProvider;
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.widget.RemoteViews;
-          import android.widget.Toast;
-
-          public class TaskWidget extends AppWidgetProvider {
-              static final String ACTION_DONE = "vn.thpt2027.countdown.TASK_DONE";
-              @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { update(c); }
-              @Override public void onReceive(Context c, Intent i) {
-                  super.onReceive(c, i);
-                  if (ACTION_DONE.equals(i.getAction())) {
-                      int got = Streak.checkIn(c);
-                      Toast.makeText(c, got < 0 ? "Hôm nay đã điểm danh" : "Đã hoàn thành nhiệm vụ hôm nay!", Toast.LENGTH_SHORT).show();
-                      update(c);
-                  }
-              }
-              static void update(Context c) {
-                  AppWidgetManager m = AppWidgetManager.getInstance(c);
-                  int[] ids = m.getAppWidgetIds(new ComponentName(c, TaskWidget.class));
-                  if (ids == null || ids.length == 0) return;
-                  RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.task_widget);
-                  boolean done = Streak.doneToday(c);
-                  v.setTextViewText(R.id.task_status, done ? "✓ Đã hoàn thành hôm nay" : "□ Hoàn thành & điểm danh");
-                  Intent action = new Intent(c, TaskWidget.class);
-                  action.setAction(ACTION_DONE);
-                  PendingIntent pi = PendingIntent.getBroadcast(c, 77, action,
-                          PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-                  v.setOnClickPendingIntent(R.id.task_status, pi);
-                  m.updateAppWidget(ids, v);
-              }
-          }
-          EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/res/layout/task_widget.xml')"
-          cat > 'app/src/main/res/layout/task_widget.xml' <<'EOF_SRC'
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent" android:layout_height="match_parent"
-              android:gravity="center" android:orientation="vertical"
-              android:padding="12dp" android:background="@drawable/widget_bg">
-              <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                  android:text="NHIỆM VỤ HÔM NAY" android:textColor="#1F3A9E"
-                  android:textStyle="bold" android:textSize="12sp"/>
-              <TextView android:id="@+id/task_status" android:layout_width="match_parent"
-                  android:layout_height="wrap_content" android:gravity="center"
-                  android:padding="12dp" android:text="□ Hoàn thành &amp; điểm danh"
-                  android:textColor="#1F3A9E" android:textStyle="bold" android:textSize="14sp"/>
-          </LinearLayout>
-          EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/res/xml/task_widget_info.xml')"
-          cat > 'app/src/main/res/xml/task_widget_info.xml' <<'EOF_SRC'
-          <?xml version="1.0" encoding="utf-8"?>
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:description="@string/task_widget_description"
-              android:initialLayout="@layout/task_widget"
-              android:minWidth="180dp" android:minHeight="80dp"
-              android:resizeMode="horizontal|vertical"
-              android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>
-          EOF_SRC
-          
-          mkdir -p "$(dirname 'app/src/main/res/values/strings.xml')"
-          cat > 'app/src/main/res/values/strings.xml' <<'EOF_SRC'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="task_widget_description">Đánh dấu hoàn thành nhiệm vụ và điểm danh nhanh</string>
-          </resources>
-          EOF_SRC
-                    mkdir -p "$(dirname 'build.gradle')"
+          mkdir -p "$(dirname 'build.gradle')"
           cat > 'build.gradle' <<'EOF_SRC'
           plugins {
               id 'com.android.application' version '8.5.2' apply false
@@ -1066,6 +1212,22 @@ jobs:
 
               static void setName(Context c, String n) {
                   sp(c).edit().putString("name", n).apply();
+              }
+
+              static String birthday(Context c) {
+                  return sp(c).getString("birthday", "");
+              }
+
+              static void setBirthday(Context c, String v) {
+                  sp(c).edit().putString("birthday", v).apply();
+              }
+
+              static String school(Context c) {
+                  return sp(c).getString("school", "");
+              }
+
+              static void setSchool(Context c, String v) {
+                  sp(c).edit().putString("school", v).apply();
               }
 
               // ---------- Tổ hợp môn ----------
@@ -1378,7 +1540,6 @@ jobs:
                           ? "🎉 Tròn " + Streak.CYCLE + " ngày liên tiếp! Bạn nhận " + got + " điểm"
                           : "Điểm danh thành công! +1 điểm 🔥";
                   Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
-                  TaskWidget.update(a);
                   if (onCheck != null) onCheck.run();
               }
 
@@ -1957,40 +2118,7 @@ jobs:
                   Ui.add(box, total, 16);
 
                   Ui.add(box, Ui.button(this, "Lưu mục tiêu", Ui.BLUE, v -> save(combo)), 16);
-                  Ui.add(box, Ui.text(this, "LỘ TRÌNH HỌC GỢI Ý", 17, Ui.BLUE, true), 22);
-                  Ui.add(box, Ui.text(this,
-                          "Sau khi đặt mục tiêu, ứng dụng chia thời gian còn lại thành các phiên ôn tập hằng ngày. "
-                                  + "Ưu tiên môn có mục tiêu cao nhưng tiến độ còn thấp; hãy cập nhật tiến độ thường xuyên để điều chỉnh kế hoạch.",
-                          13, Ui.MUTED, false), 6);
-                  Ui.add(box, Ui.button(this, "Xem kế hoạch học từng ngày", Ui.BLUE2, v -> showDailyPlan(combo)), 10);
                   updateTotal();
-              }
-
-              private void showDailyPlan(String[] combo) {
-                  long days = Math.max(1L, Countdown.daysLeft(System.currentTimeMillis()));
-                  StringBuilder b = new StringBuilder();
-                  b.append("Kế hoạch tham khảo trong ").append(days).append(" ngày còn lại:\n\n");
-                  for (String subject : combo) {
-                      float target = Prefs.goal(this, subject);
-                      if (target < 0f) {
-                          b.append("• ").append(subject).append(": hãy nhập điểm mục tiêu trước.\n");
-                          continue;
-                      }
-                      int progress = Prefs.progress(this, subject);
-                      int sessions = Math.max(1, (int)Math.ceil((100 - progress) / 10.0));
-                      b.append("• ").append(subject).append(": mục tiêu ")
-                              .append(Prefs.fmtVi(target)).append("/10; tiến độ ")
-                              .append(progress).append("%; khoảng ").append(sessions)
-                              .append(" phiên củng cố.\n");
-                  }
-                  b.append("\nGợi ý mỗi ngày: 2 phiên học tập trung 40–50 phút, "
-                          + "1 phiên luyện câu hỏi và 10–15 phút xem lại lỗi sai. "
-                          + "Đây là kế hoạch khởi điểm; hãy điều chỉnh theo thời gian thực tế và sức học.");
-                  new android.app.AlertDialog.Builder(this)
-                          .setTitle("Lộ trình ôn tập")
-                          .setMessage(b.toString())
-                          .setPositiveButton("Đã hiểu", null)
-                          .show();
               }
 
               private void updateTotal() {
@@ -2037,15 +2165,19 @@ jobs:
           package vn.thpt2027.countdown;
 
           import android.app.Activity;
-          import android.content.res.ColorStateList;
+          import android.app.AlertDialog;
           import android.os.Bundle;
+          import android.text.InputType;
+          import android.view.Gravity;
+          import android.view.View;
           import android.widget.EditText;
           import android.widget.LinearLayout;
-          import android.widget.SeekBar;
           import android.widget.TextView;
 
+          import java.util.List;
+
           public class ProgressActivity extends Activity {
-              private final int[] vals = new int[4];
+              private final SubjectView[] views = new SubjectView[4];
               private TextView overallText;
               private LinearLayout overallBar;
 
@@ -2054,74 +2186,23 @@ jobs:
                   super.onCreate(savedInstanceState);
                   final String[] combo = Prefs.combo(this);
                   LinearLayout box = Ui.page(this, "Tiến độ ôn thi", true);
+                  Ui.add(box, Ui.text(this,
+                          "Tích vào từng bài đã học xong (theo sách Kết nối tri thức với cuộc sống, lớp 12). "
+                                  + "Bấm vào tên môn để mở danh sách.", 14, Ui.MUTED, false), 6);
 
-                  // --- Chặng đường còn lại ---
-                  Ui.add(box, Ui.text(this, "Chặng đường còn lại", 16, Ui.TEXT, true), 14);
-                  Ui.add(box, new Ui.Journey(this).card, 8);
+                  Ui.add(box, new Ui.Journey(this).card, 14);
 
-                  // --- Tổng quan ---
                   LinearLayout oc = Ui.makeCard(this);
                   oc.addView(Ui.text(this, "Tiến độ ôn tổng thể (4 môn)", 16, Ui.BLUE, true));
                   overallText = Ui.text(this, "", 14, Ui.MUTED, false);
                   Ui.add(oc, overallText, 4);
                   overallBar = Ui.makeBar(this, 0f, Ui.BLUE2);
                   oc.addView(overallBar, Ui.lp(this, Ui.MATCH, Ui.dp(this, 10), 8));
-                  Ui.add(box, oc, 18);
+                  Ui.add(box, oc, 14);
 
-                  // --- Theo dõi theo chương/bài ---
-                  LinearLayout detail = Ui.makeCard(this);
-                  detail.addView(Ui.text(this, "Theo dõi chi tiết theo chương và bài học", 16, Ui.BLUE, true));
-                  Ui.add(detail, Ui.text(this,
-                          "Tạo danh sách chương/bài theo đúng sách Kết nối tri thức với cuộc sống bạn đang học, "
-                                  + "sau đó đánh dấu hoàn thành từng nội dung. Tên bài do bạn nhập để tránh nhầm khác biệt giữa các môn/tập.",
-                          13, Ui.MUTED, false), 6);
-                  Ui.add(detail, Ui.button(this, "Thêm chương hoặc bài học", Ui.BLUE2, v -> addStudyItem()), 10);
-                  Ui.add(box, detail, 14);
-                  LinearLayout detailList = new LinearLayout(this);
-                  detailList.setOrientation(LinearLayout.VERTICAL);
-                  detailList.setTag("study_detail_list");
-                  Ui.add(box, detailList, 8);
-                  renderStudyItems(detailList);
-
-                  // --- Từng môn ---
                   for (int i = 0; i < 4; i++) {
-                      final int idx = i;
-                      final String subj = combo[i];
-                      vals[i] = Prefs.progress(this, subj);
-
-                      LinearLayout c = Ui.makeCard(this);
-                      LinearLayout row = new LinearLayout(this);
-                      row.setOrientation(LinearLayout.HORIZONTAL);
-                      TextView name = Ui.text(this, subj, 16, Ui.TEXT, true);
-                      final TextView pct = Ui.text(this, vals[i] + "%", 16, Ui.BLUE, true);
-                      row.addView(name, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
-                      row.addView(pct, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
-                      c.addView(row, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-
-                      SeekBar sb = new SeekBar(this);
-                      sb.setMax(100);
-                      sb.setProgress(vals[i]);
-                      sb.setProgressTintList(ColorStateList.valueOf(Ui.BLUE2));
-                      sb.setThumbTintList(ColorStateList.valueOf(Ui.BLUE2));
-                      sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                          @Override
-                          public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                              vals[idx] = p;
-                              pct.setText(p + "%");
-                              if (fromUser) Prefs.setProgress(ProgressActivity.this, subj, p);
-                              updateOverall();
-                          }
-
-                          @Override
-                          public void onStartTrackingTouch(SeekBar s) {
-                          }
-
-                          @Override
-                          public void onStopTrackingTouch(SeekBar s) {
-                          }
-                      });
-                      Ui.add(c, sb, 8);
-                      Ui.add(box, c, 12);
+                      views[i] = new SubjectView(combo[i]);
+                      Ui.add(box, views[i].card, 12);
                   }
                   updateOverall();
 
@@ -2129,44 +2210,145 @@ jobs:
                           Ui.pickCombo(ProgressActivity.this, this::recreate)), 18);
               }
 
-              private void addStudyItem() {
-                  final EditText field = new EditText(this);
-                  field.setSingleLine(true);
-                  field.setHint("Ví dụ: Toán – Chương 1 – Bài 1");
-                  new android.app.AlertDialog.Builder(this).setTitle("Thêm nội dung ôn tập")
-                          .setView(field).setPositiveButton("Lưu", (d, w) -> {
-                              String v = field.getText().toString().trim();
-                              if (v.length() == 0) return;
-                              android.content.SharedPreferences p = getSharedPreferences("thpt2027_lessons", MODE_PRIVATE);
-                              String key = "lesson_" + System.currentTimeMillis();
-                              p.edit().putString(key, v).putBoolean(key + "_done", false).apply();
-                              renderStudyItems((LinearLayout)findViewById(android.R.id.content).findViewWithTag("study_detail_list"));
-                          }).setNegativeButton("Hủy", null).show();
-              }
-
-              private void renderStudyItems(LinearLayout list) {
-                  if (list == null) return;
-                  list.removeAllViews();
-                  android.content.SharedPreferences p = getSharedPreferences("thpt2027_lessons", MODE_PRIVATE);
-                  for (String key : p.getAll().keySet()) {
-                      if (!key.startsWith("lesson_") || key.endsWith("_done")) continue;
-                      String label = p.getString(key, "");
-                      boolean done = p.getBoolean(key + "_done", false);
-                      android.widget.CheckBox cb = new android.widget.CheckBox(this);
-                      cb.setText(label);
-                      cb.setTextColor(Ui.TEXT);
-                      cb.setChecked(done);
-                      cb.setOnCheckedChangeListener((button, checked) -> p.edit().putBoolean(key + "_done", checked).apply());
-                      list.addView(cb);
-                  }
-              }
-
               private void updateOverall() {
-                  int sum = 0;
-                  for (int v : vals) sum += v;
-                  float avg = sum / 4f;
-                  overallText.setText(Math.round(avg) + "% hoàn thành");
-                  Ui.setBar(overallBar, avg / 100f);
+                  int done = 0;
+                  int total = 0;
+                  for (SubjectView v : views) {
+                      int[] k = Curriculum.count(this, v.subject);
+                      done += k[0];
+                      total += k[1];
+                  }
+                  int pct = total == 0 ? 0 : Math.round(100f * done / total);
+                  overallText.setText(pct + "% hoàn thành (" + done + "/" + total + " mục)");
+                  Ui.setBar(overallBar, total == 0 ? 0f : (float) done / total);
+              }
+
+              private final class SubjectView {
+                  final String subject;
+                  final LinearLayout card;
+                  private final TextView sub;
+                  private final LinearLayout bar;
+                  private final TextView arrow;
+                  private final LinearLayout body;
+                  private boolean built;
+
+                  SubjectView(String subject) {
+                      this.subject = subject;
+                      card = Ui.makeCard(ProgressActivity.this);
+
+                      LinearLayout head = new LinearLayout(ProgressActivity.this);
+                      head.setOrientation(LinearLayout.HORIZONTAL);
+                      head.setGravity(Gravity.CENTER_VERTICAL);
+                      TextView name = Ui.text(ProgressActivity.this, Prefs.shortName(subject), 17, Ui.TEXT, true);
+                      arrow = Ui.text(ProgressActivity.this, "▾", 18, Ui.BLUE2, true);
+                      head.addView(name, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                      head.addView(arrow, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                      card.addView(head, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                      sub = Ui.text(ProgressActivity.this, "", 13, Ui.MUTED, false);
+                      Ui.add(card, sub, 4);
+                      bar = Ui.makeBar(ProgressActivity.this, 0f, Ui.BLUE2);
+                      card.addView(bar, Ui.lp(ProgressActivity.this, Ui.MATCH, Ui.dp(ProgressActivity.this, 8), 8));
+
+                      body = new LinearLayout(ProgressActivity.this);
+                      body.setOrientation(LinearLayout.VERTICAL);
+                      body.setVisibility(View.GONE);
+                      card.addView(body, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                      head.setOnClickListener(v -> toggleOpen());
+                      refreshHeader();
+                  }
+
+                  private void toggleOpen() {
+                      boolean open = body.getVisibility() == View.VISIBLE;
+                      if (!open && !built) fill();
+                      body.setVisibility(open ? View.GONE : View.VISIBLE);
+                      arrow.setText(open ? "▾" : "▴");
+                  }
+
+                  void refreshHeader() {
+                      int[] k = Curriculum.count(ProgressActivity.this, subject);
+                      int pct = k[1] == 0 ? 0 : Math.round(100f * k[0] / k[1]);
+                      sub.setText(k[1] == 0 ? "Chưa có mục nào. Mở ra để thêm bài của bạn."
+                              : k[0] + "/" + k[1] + " mục · " + pct + "%");
+                      Ui.setBar(bar, k[1] == 0 ? 0f : (float) k[0] / k[1]);
+                  }
+
+                  void fill() {
+                      built = true;
+                      body.removeAllViews();
+                      List<Curriculum.Item> items = Curriculum.items(ProgressActivity.this, subject);
+                      String lastGroup = null;
+                      for (final Curriculum.Item it : items) {
+                          if (!it.group.equals(lastGroup)) {
+                              lastGroup = it.group;
+                              TextView g = Ui.text(ProgressActivity.this, it.group, 12, Ui.BLUE, true);
+                              Ui.add(body, g, 14);
+                          }
+                          final TextView row = Ui.text(ProgressActivity.this, "", 15, Ui.TEXT, false);
+                          row.setPadding(0, Ui.dp(ProgressActivity.this, 8), 0, Ui.dp(ProgressActivity.this, 8));
+                          styleRow(row, it);
+                          row.setOnClickListener(v -> {
+                              Curriculum.toggle(ProgressActivity.this, subject, it.name);
+                              styleRow(row, it);
+                              refreshHeader();
+                              updateOverall();
+                          });
+                          if (it.custom) {
+                              row.setOnLongClickListener(v -> {
+                                  new AlertDialog.Builder(ProgressActivity.this)
+                                          .setTitle("Xóa mục này?")
+                                          .setMessage(it.name)
+                                          .setPositiveButton("Xóa", (d, w) -> {
+                                              Curriculum.removeCustom(ProgressActivity.this, subject, it.name);
+                                              fill();
+                                              refreshHeader();
+                                              updateOverall();
+                                          })
+                                          .setNegativeButton("Hủy", null)
+                                          .show();
+                                  return true;
+                              });
+                          }
+                          body.addView(row, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                      }
+                      TextView add = Ui.text(ProgressActivity.this, "＋  Thêm bài hoặc chủ đề của bạn", 14, Ui.BLUE2, true);
+                      add.setPadding(0, Ui.dp(ProgressActivity.this, 12), 0, Ui.dp(ProgressActivity.this, 4));
+                      add.setOnClickListener(v -> askAdd());
+                      body.addView(add, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                      if (items.isEmpty()) {
+                          Ui.add(body, Ui.text(ProgressActivity.this,
+                                  "Môn này chưa có mục mẫu, hãy tự thêm các bài bạn cần ôn.", 13, Ui.MUTED, false), 6);
+                      }
+                  }
+
+                  private void styleRow(TextView row, Curriculum.Item it) {
+                      boolean done = Curriculum.isDone(ProgressActivity.this, subject, it.name);
+                      row.setText((done ? "✅  " : "⬜  ") + it.name);
+                      row.setTextColor(done ? Ui.MUTED : Ui.TEXT);
+                  }
+
+                  private void askAdd() {
+                      final EditText e = new EditText(ProgressActivity.this);
+                      e.setHint("Ví dụ: Bài tập chuyên đề cực trị");
+                      e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                      LinearLayout w = new LinearLayout(ProgressActivity.this);
+                      int p = Ui.dp(ProgressActivity.this, 20);
+                      w.setPadding(p, Ui.dp(ProgressActivity.this, 8), p, 0);
+                      w.addView(e, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                      new AlertDialog.Builder(ProgressActivity.this)
+                              .setTitle("Thêm vào " + Prefs.shortName(subject))
+                              .setView(w)
+                              .setPositiveButton("Thêm", (d, x) -> {
+                                  if (Curriculum.addCustom(ProgressActivity.this, subject, e.getText().toString())) {
+                                      fill();
+                                      refreshHeader();
+                                      updateOverall();
+                                  }
+                              })
+                              .setNegativeButton("Hủy", null)
+                              .show();
+                  }
               }
           }
           EOF_SRC
@@ -2856,209 +3038,12 @@ jobs:
               }
           }
           EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/CareerActivity.java')"
-          cat > 'app/src/main/java/vn/thpt2027/countdown/CareerActivity.java' <<'EOF_SRC'
-          package vn.thpt2027.countdown;
-
-          import android.app.Activity;
-          import android.app.AlertDialog;
-          import android.app.DatePickerDialog;
-          import android.os.Bundle;
-          import android.widget.LinearLayout;
-          import java.util.Calendar;
-
-          public class CareerActivity extends Activity {
-              private final int[] score = new int[4];
-              private int q = 0;
-              private final String[] groups = {"Phân tích – Công nghệ", "Sáng tạo – Truyền thông", "Con người – Giáo dục – Y tế", "Kinh doanh – Quản lý"};
-              private final String[][] options = {
-                  {"Phân tích số liệu, tìm quy luật", "Sáng tạo nội dung, thiết kế", "Giúp đỡ, hướng dẫn người khác", "Tổ chức, điều hành công việc"},
-                  {"Toán, Tin, Khoa học", "Ngữ văn, Nghệ thuật, Ngoại ngữ", "Sinh học, Tâm lý, Xã hội", "Kinh tế, Lịch sử, Hoạt động xã hội"},
-                  {"Tìm giải pháp logic", "Đưa ra ý tưởng mới", "Lắng nghe, kết nối mọi người", "Lập kế hoạch, phân công"},
-                  {"Công nghệ, nghiên cứu", "Linh hoạt, sáng tạo", "Giáo dục, chăm sóc cộng đồng", "Kinh doanh, quản lý"}
-              };
-              private final String[] questions = {"Bạn thích hoạt động nào?", "Nhóm môn học nào khiến bạn hứng thú?", "Bạn thường đóng vai trò nào khi làm việc nhóm?", "Môi trường làm việc nào hấp dẫn bạn?"};
-
-              @Override public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  LinearLayout box = Ui.page(this, "Khám phá ngành nghề", true);
-                  Ui.add(box, Ui.text(this, "Trả lời 4 câu hỏi về sở thích, thế mạnh và môi trường học tập. Kết quả gợi ý nhóm nghề để bạn tìm hiểu thêm, không phải kết luận cố định.", 14, Ui.MUTED, false), 8);
-                  Ui.add(box, Ui.button(this, "Bắt đầu trắc nghiệm", Ui.BLUE, v -> ask()), 16);
-                  Ui.add(box, Ui.button(this, "Xem con số chủ đạo (tham khảo)", Ui.BLUE2, v -> numerology()), 10);
-                  Ui.add(box, Ui.text(this, "Thần số học chỉ là nội dung giải trí, không có cơ sở khoa học để dự đoán năng lực hay nghề nghiệp. Con số này không làm thay đổi kết quả trắc nghiệm.", 12, Ui.MUTED, false), 18);
-              }
-              private void numerology() {
-                  Calendar c = Calendar.getInstance();
-                  new DatePickerDialog(this, (view, year, month, day) -> {
-                      String digits = String.format(java.util.Locale.US, "%04d%02d%02d", year, month + 1, day);
-                      int sum = 0;
-                      for (int i = 0; i < digits.length(); i++) sum += digits.charAt(i) - '0';
-                      while (sum > 9 && sum != 11 && sum != 22 && sum != 33) {
-                          int next = 0;
-                          while (sum > 0) { next += sum % 10; sum /= 10; }
-                          sum = next;
-                      }
-                      new AlertDialog.Builder(this).setTitle("Con số tham khảo: " + sum)
-                          .setMessage("Đây là phép tính theo cách diễn giải thần số học phổ biến, chỉ để giải trí và tự suy ngẫm. "
-                              + "Không dùng con số này để đánh giá bản thân hoặc chọn ngành thay cho sở thích, năng lực và trải nghiệm thực tế.")
-                          .setPositiveButton("Đóng", null).show();
-                  }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
-              }
-
-              private void ask() {
-                  if (q >= questions.length) { result(); return; }
-                  final int index = q;
-                  new AlertDialog.Builder(this).setTitle("Câu " + (q + 1) + "/4").setMessage(questions[q])
-                      .setSingleChoiceItems(options[q], -1, (d, which) -> {
-                          score[which]++; q++; d.dismiss(); ask();
-                      }).setNegativeButton("Thoát", null).show();
-              }
-              private void result() {
-                  int best = 0;
-                  for (int i = 1; i < 4; i++) if (score[i] > score[best]) best = i;
-                  String[] careers = {
-                      "Công nghệ thông tin, kỹ thuật, khoa học dữ liệu, tài chính định lượng",
-                      "Thiết kế, truyền thông, marketing, ngôn ngữ, sản xuất nội dung",
-                      "Giáo dục, tâm lý học, công tác xã hội, điều dưỡng và lĩnh vực chăm sóc",
-                      "Quản trị kinh doanh, logistics, nhân sự, luật, khởi nghiệp"
-                  };
-                  StringBuilder b = new StringBuilder("Nhóm nổi bật: ").append(groups[best])
-                      .append("\\nNgành nên tìm hiểu: ").append(careers[best]).append("\\n\\nĐiểm các nhóm:");
-                  for (int i = 0; i < 4; i++) b.append("\\n• ").append(groups[i]).append(": ").append(score[i]);
-                  b.append("\\n\\nHãy đối chiếu với kết quả học tập, điều kiện đào tạo và trải nghiệm thực tế trước khi lựa chọn.");
-                  new AlertDialog.Builder(this).setTitle("Kết quả tham khảo").setMessage(b.toString())
-                      .setPositiveButton("Làm lại", (d, w) -> { q = 0; for (int i=0;i<4;i++) score[i]=0; ask(); })
-                      .setNegativeButton("Đóng", null).show();
-              }
-          }
-          EOF_SRC
-          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/ScheduleActivity.java')"
-          cat > 'app/src/main/java/vn/thpt2027/countdown/ScheduleActivity.java' <<'EOF_SRC'
-          package vn.thpt2027.countdown;
-
-          import android.app.Activity;
-          import android.app.AlertDialog;
-          import android.app.TimePickerDialog;
-          import android.app.AlarmManager;
-          import android.app.PendingIntent;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.widget.EditText;
-          import android.widget.LinearLayout;
-          import android.widget.TextView;
-          import android.widget.Toast;
-          import java.util.Calendar;
-
-          public class ScheduleActivity extends Activity {
-              private LinearLayout list;
-              private static final String PREF = "thpt2027_schedule";
-              private static final String CHANNEL = "study_schedule";
-
-              @Override public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  LinearLayout box = Ui.page(this, "Lịch học cá nhân", true);
-                  Ui.add(box, Ui.text(this, "Tạo lịch học theo giờ và nhận thông báo nhắc trên điện thoại. Lịch hiện được đặt cho lần học kế tiếp; bạn có thể tạo lại để nhắc vào ngày khác.", 14, Ui.MUTED, false), 8);
-                  Ui.add(box, Ui.button(this, "+ Thêm buổi học", Ui.BLUE, v -> add()), 14);
-                  list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
-                  Ui.add(box, list, 10);
-                  if (Build.VERSION.SDK_INT >= 26) {
-                      NotificationChannel ch = new NotificationChannel(CHANNEL, "Nhắc lịch học", NotificationManager.IMPORTANCE_DEFAULT);
-                      ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(ch);
-                  }
-                  render();
-              }
-              private void add() {
-                  EditText name = new EditText(this); name.setSingleLine(true); name.setHint("Ví dụ: Ôn Toán – Hàm số");
-                  new AlertDialog.Builder(this).setTitle("Tên buổi học").setView(name)
-                    .setPositiveButton("Chọn giờ", (d,w) -> {
-                      Calendar now = Calendar.getInstance();
-                      new TimePickerDialog(this, (v,h,m) -> save(name.getText().toString().trim(), h, m),
-                        now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show();
-                    }).setNegativeButton("Hủy", null).show();
-              }
-              private void save(String title, int hour, int minute) {
-                  if (title.length() == 0) title = "Phiên ôn tập";
-                  String time = String.format(java.util.Locale.getDefault(), "%02d:%02d", hour, minute);
-                  String id = String.valueOf(System.currentTimeMillis());
-                  getSharedPreferences(PREF, MODE_PRIVATE).edit().putString(id, title + "|" + time).apply();
-                  Calendar when = Calendar.getInstance();
-                  when.set(Calendar.HOUR_OF_DAY, hour); when.set(Calendar.MINUTE, minute); when.set(Calendar.SECOND, 0);
-                  if (when.getTimeInMillis() <= System.currentTimeMillis()) when.add(Calendar.DAY_OF_YEAR, 1);
-                  Intent intent = new Intent(this, StudyReminderReceiver.class);
-                  intent.putExtra("title", title); intent.putExtra("time", time);
-                  int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-                  PendingIntent pi = PendingIntent.getBroadcast(this, id.hashCode(), intent, flags);
-                  AlarmManager am = (AlarmManager)getSystemService(ALARM_SERVICE);
-                  if (am != null) {
-                      am.setInexactRepeating(AlarmManager.RTC_WAKEUP, when.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
-                  }
-                  Toast.makeText(this, "Đã lưu lịch và đặt thông báo", Toast.LENGTH_SHORT).show();
-                  render();
-              }
-              private void render() {
-                  list.removeAllViews();
-                  android.content.SharedPreferences p = getSharedPreferences(PREF, MODE_PRIVATE);
-                  for (String key : p.getAll().keySet()) {
-                      String[] a = p.getString(key, "").split("\\|", 2);
-                      if (a.length < 2) continue;
-                      LinearLayout card = Ui.makeCard(this);
-                      card.addView(Ui.text(this, a[1] + " · " + a[0], 15, Ui.TEXT, true));
-                      TextView del = Ui.text(this, "Xóa lịch", 13, Ui.RED, true);
-                      del.setPadding(0, Ui.dp(this, 8), 0, 0);
-                      del.setOnClickListener(v -> {
-                          Intent alarm = new Intent(this, StudyReminderReceiver.class);
-                          int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-                          PendingIntent pi = PendingIntent.getBroadcast(this, key.hashCode(), alarm, flags);
-                          AlarmManager am = (AlarmManager)getSystemService(ALARM_SERVICE);
-                          if (am != null) am.cancel(pi);
-                          p.edit().remove(key).apply();
-                          render();
-                      });
-                      card.addView(del); Ui.add(list, card, 8);
-                  }
-                  if (p.getAll().isEmpty()) Ui.add(list, Ui.text(this, "Chưa có buổi học nào.", 14, Ui.MUTED, false), 4);
-              }
-          }
-
-          EOF_SRC
-                    mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/StudyReminderReceiver.java')"
-          cat > 'app/src/main/java/vn/thpt2027/countdown/StudyReminderReceiver.java' <<'EOF_SRC'
-          package vn.thpt2027.countdown;
-
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.content.BroadcastReceiver;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.os.Build;
-
-          public class StudyReminderReceiver extends BroadcastReceiver {
-              @Override public void onReceive(Context c, Intent i) {
-                  String title = i.getStringExtra("title");
-                  String time = i.getStringExtra("time");
-                  if (Build.VERSION.SDK_INT >= 26) {
-                      NotificationChannel ch = new NotificationChannel("study_schedule", "Nhắc lịch học", NotificationManager.IMPORTANCE_DEFAULT);
-                      ((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(ch);
-                  }
-                  android.app.Notification.Builder n = Build.VERSION.SDK_INT >= 26
-                      ? new android.app.Notification.Builder(c, "study_schedule")
-                      : new android.app.Notification.Builder(c);
-                  n.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Đến giờ học rồi!")
-                      .setContentText((time == null ? "" : time + " · ") + (title == null ? "Phiên ôn tập" : title))
-                      .setAutoCancel(true);
-                  ((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).notify((int)(System.currentTimeMillis() & 0x7fffffff), n.build());
-              }
-          }
-          EOF_SRC
-                    mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/ProfileActivity.java')"
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/ProfileActivity.java')"
           cat > 'app/src/main/java/vn/thpt2027/countdown/ProfileActivity.java' <<'EOF_SRC'
           package vn.thpt2027.countdown;
 
           import android.app.Activity;
+          import android.app.DatePickerDialog;
           import android.content.Intent;
           import android.content.pm.ShortcutInfo;
           import android.content.pm.ShortcutManager;
@@ -3074,10 +3059,15 @@ jobs:
           import android.widget.TextView;
           import android.widget.Toast;
 
+          import java.util.Locale;
+
           public class ProfileActivity extends Activity {
               private static final int REQ_PICK = 101;
               private ImageView avatar;
               private EditText nameField;
+              private EditText schoolField;
+              private TextView birthBtn;
+              private String birth = "";
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -3101,20 +3091,40 @@ jobs:
                   Ui.add(ac, del, 4);
                   Ui.add(box, ac, 16);
 
-                  // --- Tên ---
+                  // --- Thông tin cá nhân ---
                   LinearLayout nc = Ui.makeCard(this);
-                  nc.addView(Ui.text(this, "Tên của bạn", 16, Ui.BLUE, true));
+                  nc.addView(Ui.text(this, "Thông tin cá nhân", 16, Ui.BLUE, true));
+                  nc.addView(Ui.text(this, "Họ và tên", 13, Ui.MUTED, true), Ui.lp(this, Ui.WRAP, Ui.WRAP, 10));
                   nameField = new EditText(this);
                   nameField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
                   nameField.setSingleLine(true);
                   nameField.setHint("Ví dụ: Nguyễn Văn An");
                   nameField.setText(Prefs.name(this));
                   nameField.setTextSize(17);
-                  Ui.add(nc, nameField, 6);
-                  Ui.add(nc, Ui.button(this, "Lưu tên", Ui.BLUE, v -> {
+                  Ui.add(nc, nameField, 2);
+
+                  nc.addView(Ui.text(this, "Trường THPT", 13, Ui.MUTED, true), Ui.lp(this, Ui.WRAP, Ui.WRAP, 10));
+                  schoolField = new EditText(this);
+                  schoolField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+                  schoolField.setSingleLine(true);
+                  schoolField.setHint("Ví dụ: THPT Anh Sơn 1");
+                  schoolField.setText(Prefs.school(this));
+                  schoolField.setTextSize(17);
+                  Ui.add(nc, schoolField, 2);
+
+                  nc.addView(Ui.text(this, "Ngày sinh (dùng cho thần số học)", 13, Ui.MUTED, true),
+                          Ui.lp(this, Ui.WRAP, Ui.WRAP, 12));
+                  birth = Prefs.birthday(this);
+                  birthBtn = Ui.selector(this, birth.length() > 0 ? birth : "Chọn ngày sinh", v -> pickBirth());
+                  Ui.add(nc, birthBtn, 6);
+                  Ui.add(nc, Ui.text(this, "Lớp: 12", 14, Ui.MUTED, false), 10);
+
+                  Ui.add(nc, Ui.button(this, "Lưu thông tin", Ui.BLUE, v -> {
                       Prefs.setName(this, nameField.getText().toString().trim());
-                      Toast.makeText(this, "Đã lưu tên", Toast.LENGTH_SHORT).show();
-                  }), 12);
+                      Prefs.setSchool(this, schoolField.getText().toString().trim());
+                      Prefs.setBirthday(this, birth);
+                      Toast.makeText(this, "Đã lưu thông tin", Toast.LENGTH_SHORT).show();
+                  }), 14);
                   Ui.add(box, nc, 14);
 
                   // --- Biểu tượng ứng dụng ---
@@ -3126,6 +3136,23 @@ jobs:
                                   + "để mở nhanh ứng dụng.", 14, Ui.MUTED, false), 6);
                   Ui.add(ic, Ui.button(this, "Tạo biểu tượng ra màn hình chính", Ui.BLUE, v -> pinIcon()), 12);
                   Ui.add(box, ic, 14);
+              }
+
+              private void pickBirth() {
+                  int d = 1;
+                  int m = 0;
+                  int y = 2009;
+                  try {
+                      String[] p = birth.split("/");
+                      d = Integer.parseInt(p[0]);
+                      m = Integer.parseInt(p[1]) - 1;
+                      y = Integer.parseInt(p[2]);
+                  } catch (Exception ignored) {
+                  }
+                  new DatePickerDialog(this, (view, yy, mm, dd) -> {
+                      birth = String.format(Locale.US, "%02d/%02d/%04d", dd, mm + 1, yy);
+                      Ui.setSelector(birthBtn, birth);
+                  }, y, m, d).show();
               }
 
               private void showAvatar() {
@@ -3640,6 +3667,1766 @@ jobs:
           Trường Đại học Ngoại ngữ - Tin học TP HCM;Nam;Ngoại ngữ;15;20;;
           Trường Đại học Tân Tạo;Nam;Đa ngành;15;22;;
           Trường Đại học Văn hóa TP HCM;Nam;Nghệ thuật - Văn hóa;20.3;24.4;;Số liệu xét điểm thi tốt nghiệp
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/Curriculum.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/Curriculum.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          /** Mục lục ôn tập lớp 12 (Kết nối tri thức) và trạng thái hoàn thành từng bài. */
+          final class Curriculum {
+              static final class Item {
+                  final String group;
+                  final String name;
+                  final boolean custom;
+
+                  Item(String group, String name, boolean custom) {
+                      this.group = group;
+                      this.name = name;
+                      this.custom = custom;
+                  }
+              }
+
+              private static List<String[]> raw;
+
+              private Curriculum() {}
+
+              private static SharedPreferences sp(Context c) {
+                  return c.getSharedPreferences("thpt2027", Context.MODE_PRIVATE);
+              }
+
+              private static synchronized List<String[]> raw(Context c) {
+                  if (raw != null) return raw;
+                  List<String[]> out = new ArrayList<String[]>();
+                  try {
+                      BufferedReader r = new BufferedReader(new InputStreamReader(
+                              c.getAssets().open("chuong_trinh_12.txt"), StandardCharsets.UTF_8));
+                      String line;
+                      while ((line = r.readLine()) != null) {
+                          line = line.trim();
+                          if (line.length() == 0 || line.startsWith("#")) continue;
+                          String[] p = line.split(";", 3);
+                          if (p.length == 3) out.add(new String[]{p[0].trim(), p[1].trim(), p[2].trim()});
+                      }
+                      r.close();
+                  } catch (Exception ignored) {
+                  }
+                  raw = out;
+                  return out;
+              }
+
+              private static List<String> split(String s) {
+                  List<String> l = new ArrayList<String>();
+                  if (s != null && s.length() > 0) {
+                      for (String p : s.split("\\|")) if (p.length() > 0) l.add(p);
+                  }
+                  return l;
+              }
+
+              private static String join(List<String> l) {
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < l.size(); i++) {
+                      if (i > 0) sb.append('|');
+                      sb.append(l.get(i));
+                  }
+                  return sb.toString();
+              }
+
+              static List<Item> items(Context c, String subject) {
+                  List<Item> l = new ArrayList<Item>();
+                  for (String[] r : raw(c)) {
+                      if (r[0].equals(subject)) l.add(new Item(r[1], r[2], false));
+                  }
+                  for (String n : split(sp(c).getString("custom_" + subject, ""))) {
+                      l.add(new Item("Mục của bạn", n, true));
+                  }
+                  return l;
+              }
+
+              static boolean isDone(Context c, String subject, String name) {
+                  return split(sp(c).getString("done_" + subject, "")).contains(name);
+              }
+
+              /** Đổi trạng thái hoàn thành. Trả về true nếu giờ đã hoàn thành. */
+              static boolean toggle(Context c, String subject, String name) {
+                  List<String> d = split(sp(c).getString("done_" + subject, ""));
+                  boolean now;
+                  if (d.contains(name)) {
+                      d.remove(name);
+                      now = false;
+                  } else {
+                      d.add(name);
+                      now = true;
+                  }
+                  sp(c).edit().putString("done_" + subject, join(d)).apply();
+                  return now;
+              }
+
+              /** {số mục đã xong, tổng số mục}. */
+              static int[] count(Context c, String subject) {
+                  List<Item> l = items(c, subject);
+                  List<String> d = split(sp(c).getString("done_" + subject, ""));
+                  int done = 0;
+                  for (Item it : l) if (d.contains(it.name)) done++;
+                  return new int[]{done, l.size()};
+              }
+
+              static int percent(Context c, String subject) {
+                  int[] k = count(c, subject);
+                  return k[1] == 0 ? 0 : Math.round(100f * k[0] / k[1]);
+              }
+
+              /** Tối đa n mục chưa học tiếp theo. */
+              static List<String> next(Context c, String subject, int n) {
+                  List<String> out = new ArrayList<String>();
+                  List<String> d = split(sp(c).getString("done_" + subject, ""));
+                  for (Item it : items(c, subject)) {
+                      if (out.size() >= n) break;
+                      if (!d.contains(it.name)) out.add(it.name);
+                  }
+                  return out;
+              }
+
+              static boolean addCustom(Context c, String subject, String name) {
+                  String n = name.replace('|', ' ').replace(';', ' ').replace('\n', ' ').trim();
+                  if (n.length() == 0) return false;
+                  for (Item it : items(c, subject)) if (it.name.equals(n)) return false;
+                  List<String> l = split(sp(c).getString("custom_" + subject, ""));
+                  l.add(n);
+                  sp(c).edit().putString("custom_" + subject, join(l)).apply();
+                  return true;
+              }
+
+              static void removeCustom(Context c, String subject, String name) {
+                  List<String> l = split(sp(c).getString("custom_" + subject, ""));
+                  l.remove(name);
+                  List<String> d = split(sp(c).getString("done_" + subject, ""));
+                  d.remove(name);
+                  sp(c).edit().putString("custom_" + subject, join(l)).putString("done_" + subject, join(d)).apply();
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/Reminders.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/Reminders.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.AlarmManager;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.os.Build;
+
+          import java.util.ArrayList;
+          import java.util.Calendar;
+          import java.util.Collections;
+          import java.util.Comparator;
+          import java.util.List;
+          import java.util.Locale;
+
+          /** Lịch học hằng ngày và thông báo nhắc giờ học. */
+          final class Reminders {
+              static final String CHANNEL = "schedule";
+              static final String ACTION_ALARM = "vn.thpt2027.countdown.ALARM";
+              static final String[] DAY_NAMES = {"T2", "T3", "T4", "T5", "T6", "T7", "CN"};
+
+              static final class Item {
+                  final int id;
+                  final int hour;
+                  final int minute;
+                  final int mask;
+                  final boolean notify;
+                  final String title;
+
+                  Item(int id, int hour, int minute, int mask, boolean notify, String title) {
+                      this.id = id;
+                      this.hour = hour;
+                      this.minute = minute;
+                      this.mask = mask;
+                      this.notify = notify;
+                      this.title = title;
+                  }
+
+                  String timeText() {
+                      return String.format(Locale.US, "%02d:%02d", hour, minute);
+                  }
+
+                  boolean onDay(int idx) {
+                      return (mask & (1 << idx)) != 0;
+                  }
+
+                  String daysText() {
+                      if (mask == 127) return "Hằng ngày";
+                      StringBuilder sb = new StringBuilder();
+                      for (int i = 0; i < 7; i++) {
+                          if (onDay(i)) {
+                              if (sb.length() > 0) sb.append(", ");
+                              sb.append(DAY_NAMES[i]);
+                          }
+                      }
+                      return sb.toString();
+                  }
+              }
+
+              private Reminders() {}
+
+              private static SharedPreferences sp(Context c) {
+                  return c.getSharedPreferences("thpt2027", Context.MODE_PRIVATE);
+              }
+
+              private static String clean(String s) {
+                  return s.replace('|', ' ').replace('\n', ' ').trim();
+              }
+
+              static List<Item> list(Context c) {
+                  List<Item> l = new ArrayList<Item>();
+                  String raw = sp(c).getString("sched", "");
+                  if (raw.length() > 0) {
+                      for (String line : raw.split("\n")) {
+                          String[] p = line.split("\\|", 6);
+                          if (p.length < 6) continue;
+                          try {
+                              l.add(new Item(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]),
+                                      Integer.parseInt(p[3]), "1".equals(p[4]), p[5]));
+                          } catch (NumberFormatException ignored) {
+                          }
+                      }
+                  }
+                  Collections.sort(l, new Comparator<Item>() {
+                      @Override
+                      public int compare(Item a, Item b) {
+                          int ta = a.hour * 60 + a.minute;
+                          int tb = b.hour * 60 + b.minute;
+                          return ta != tb ? ta - tb : a.title.compareTo(b.title);
+                      }
+                  });
+                  return l;
+              }
+
+              private static void save(Context c, List<Item> l) {
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < l.size(); i++) {
+                      Item it = l.get(i);
+                      if (i > 0) sb.append('\n');
+                      sb.append(it.id).append('|').append(it.hour).append('|').append(it.minute).append('|')
+                              .append(it.mask).append('|').append(it.notify ? "1" : "0").append('|').append(it.title);
+                  }
+                  sp(c).edit().putString("sched", sb.toString()).apply();
+              }
+
+              static Item find(Context c, int id) {
+                  for (Item it : list(c)) if (it.id == id) return it;
+                  return null;
+              }
+
+              static Item add(Context c, int hour, int minute, int mask, boolean notify, String title) {
+                  int id = sp(c).getInt("sched_next", 1);
+                  sp(c).edit().putInt("sched_next", id + 1).apply();
+                  Item it = new Item(id, hour, minute, mask, notify, clean(title).length() == 0 ? "Học bài" : clean(title));
+                  List<Item> l = list(c);
+                  l.add(it);
+                  save(c, l);
+                  if (notify) schedule(c, it);
+                  return it;
+              }
+
+              static void remove(Context c, int id) {
+                  List<Item> l = list(c);
+                  for (int i = 0; i < l.size(); i++) {
+                      if (l.get(i).id == id) {
+                          l.remove(i);
+                          break;
+                      }
+                  }
+                  save(c, l);
+                  cancel(c, id);
+              }
+
+              static void setNotify(Context c, int id, boolean on) {
+                  List<Item> l = list(c);
+                  List<Item> out = new ArrayList<Item>();
+                  for (Item it : l) {
+                      out.add(it.id == id ? new Item(it.id, it.hour, it.minute, it.mask, on, it.title) : it);
+                  }
+                  save(c, out);
+                  Item n = find(c, id);
+                  if (n == null) return;
+                  if (on) schedule(c, n);
+                  else cancel(c, id);
+              }
+
+              /** Chỉ số thứ trong tuần (0 = Thứ 2 ... 6 = Chủ nhật) của một lịch Calendar. */
+              private static int dayIndex(Calendar cal) {
+                  return (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
+              }
+
+              static List<Item> forToday(Context c) {
+                  int idx = dayIndex(Calendar.getInstance());
+                  List<Item> out = new ArrayList<Item>();
+                  for (Item it : list(c)) if (it.onDay(idx)) out.add(it);
+                  return out;
+              }
+
+              static void scheduleAll(Context c) {
+                  for (Item it : list(c)) {
+                      if (it.notify) schedule(c, it);
+                      else cancel(c, it.id);
+                  }
+              }
+
+              private static long nextTrigger(Item it) {
+                  long now = System.currentTimeMillis();
+                  for (int off = 0; off <= 7; off++) {
+                      Calendar cal = Calendar.getInstance();
+                      cal.add(Calendar.DAY_OF_YEAR, off);
+                      cal.set(Calendar.HOUR_OF_DAY, it.hour);
+                      cal.set(Calendar.MINUTE, it.minute);
+                      cal.set(Calendar.SECOND, 0);
+                      cal.set(Calendar.MILLISECOND, 0);
+                      if (it.onDay(dayIndex(cal)) && cal.getTimeInMillis() > now + 1000L) {
+                          return cal.getTimeInMillis();
+                      }
+                  }
+                  return -1L;
+              }
+
+              private static int flags() {
+                  int f = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= 23) f |= PendingIntent.FLAG_IMMUTABLE;
+                  return f;
+              }
+
+              private static PendingIntent alarmIntent(Context c, int id) {
+                  Intent i = new Intent(c, ReminderReceiver.class);
+                  i.setAction(ACTION_ALARM);
+                  i.putExtra("id", id);
+                  return PendingIntent.getBroadcast(c, id, i, flags());
+              }
+
+              static void schedule(Context c, Item it) {
+                  AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                  if (am == null) return;
+                  long t = nextTrigger(it);
+                  if (t < 0) return;
+                  PendingIntent pi = alarmIntent(c, it.id);
+                  if (Build.VERSION.SDK_INT >= 23) {
+                      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+                  } else {
+                      am.set(AlarmManager.RTC_WAKEUP, t, pi);
+                  }
+              }
+
+              static void cancel(Context c, int id) {
+                  AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                  if (am != null) am.cancel(alarmIntent(c, id));
+              }
+
+              static void notifyNow(Context c, Item it) {
+                  NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (nm == null) return;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      NotificationChannel ch = new NotificationChannel(CHANNEL, "Lịch học", NotificationManager.IMPORTANCE_HIGH);
+                      ch.setDescription("Nhắc giờ học theo lịch của bạn");
+                      nm.createNotificationChannel(ch);
+                  }
+                  PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), flags());
+                  Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                          ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+                  b.setSmallIcon(R.drawable.ic_stat)
+                          .setContentTitle("📚 " + it.title)
+                          .setContentText("Đến giờ học rồi (" + it.timeText() + "). Cố lên nào!")
+                          .setAutoCancel(true)
+                          .setContentIntent(open);
+                  if (Build.VERSION.SDK_INT < 26) {
+                      b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+                  }
+                  nm.notify(it.id, b.build());
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/ReminderReceiver.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/ReminderReceiver.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          /** Nhận báo thức theo lịch học: hiện thông báo rồi đặt lại lần nhắc kế tiếp. */
+          public class ReminderReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  int id = i.getIntExtra("id", -1);
+                  Reminders.Item it = Reminders.find(c, id);
+                  if (it != null && it.notify) {
+                      Reminders.notifyNow(c, it);
+                      Reminders.schedule(c, it);
+                  }
+                  TaskWidget.updateAll(c);
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/BootReceiver.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/BootReceiver.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          /** Đặt lại các nhắc lịch học sau khi khởi động lại điện thoại. */
+          public class BootReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  Reminders.scheduleAll(c);
+                  TaskWidget.updateAll(c);
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/Tasks.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/Tasks.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          /** Nhiệm vụ trong ngày: lấy từ lịch học, nếu chưa có thì dùng 3 việc mặc định. */
+          final class Tasks {
+              static final String[] DEFAULTS = {"Học 1 bài mới", "Làm bài tập hoặc đề luyện", "Ôn lại kiến thức cũ"};
+
+              private Tasks() {}
+
+              private static SharedPreferences sp(Context c) {
+                  return c.getSharedPreferences("thpt2027", Context.MODE_PRIVATE);
+              }
+
+              static List<String> today(Context c) {
+                  List<String> l = new ArrayList<String>();
+                  for (Reminders.Item it : Reminders.forToday(c)) l.add(it.timeText() + " · " + it.title);
+                  if (l.isEmpty()) {
+                      for (String d : DEFAULTS) l.add(d);
+                  }
+                  return l;
+              }
+
+              private static List<String> doneList(Context c) {
+                  List<String> l = new ArrayList<String>();
+                  if (sp(c).getLong("task_day", -1L) != Streak.today()) return l;
+                  String raw = sp(c).getString("task_done", "");
+                  if (raw.length() > 0) {
+                      for (String p : raw.split("\\|")) if (p.length() > 0) l.add(p);
+                  }
+                  return l;
+              }
+
+              static boolean isDone(Context c, String title) {
+                  return doneList(c).contains(title);
+              }
+
+              static int doneCount(Context c) {
+                  List<String> d = doneList(c);
+                  int n = 0;
+                  for (String t : today(c)) if (d.contains(t)) n++;
+                  return n;
+              }
+
+              /**
+               * Đổi trạng thái một nhiệm vụ. Nếu vừa hoàn thành hết thì tự điểm danh.
+               * Trả về số điểm nhận được khi điểm danh tự động (0 nếu không có).
+               */
+              static int toggle(Context c, String title) {
+                  List<String> d = doneList(c);
+                  if (d.contains(title)) d.remove(title);
+                  else d.add(title);
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < d.size(); i++) {
+                      if (i > 0) sb.append('|');
+                      sb.append(d.get(i));
+                  }
+                  sp(c).edit().putLong("task_day", Streak.today()).putString("task_done", sb.toString()).apply();
+                  if (doneCount(c) == today(c).size() && !Streak.doneToday(c)) {
+                      int got = Streak.checkIn(c);
+                      return Math.max(got, 0);
+                  }
+                  return 0;
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/TasksCard.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/TasksCard.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.view.Gravity;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.List;
+
+          /** Thẻ "Nhiệm vụ hôm nay" trên màn hình chính. */
+          final class TasksCard {
+              final LinearLayout card;
+              private final Activity a;
+              private final Runnable onChange;
+              private final TextView summary;
+              private final LinearLayout list;
+
+              TasksCard(final Activity a, Runnable onChange) {
+                  this.a = a;
+                  this.onChange = onChange;
+                  card = Ui.makeCard(a);
+
+                  LinearLayout head = new LinearLayout(a);
+                  head.setOrientation(LinearLayout.HORIZONTAL);
+                  head.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView title = Ui.text(a, "NHIỆM VỤ HÔM NAY", 12, Ui.MUTED, true);
+                  title.setLetterSpacing(0.1f);
+                  head.addView(title, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+                  TextView link = Ui.text(a, "Lịch học ›", 14, Ui.BLUE2, true);
+                  link.setOnClickListener(v -> a.startActivity(new Intent(a, ScheduleActivity.class)));
+                  head.addView(link, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                  card.addView(head, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  summary = Ui.text(a, "", 15, Ui.TEXT, true);
+                  Ui.add(card, summary, 6);
+                  list = new LinearLayout(a);
+                  list.setOrientation(LinearLayout.VERTICAL);
+                  card.addView(list, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                  Ui.add(card, Ui.text(a, "Tích xong hết nhiệm vụ là tự động điểm danh hôm nay 🔥", 12, Ui.MUTED, false), 8);
+                  update();
+              }
+
+              void update() {
+                  list.removeAllViews();
+                  List<String> tasks = Tasks.today(a);
+                  summary.setText(Tasks.doneCount(a) + "/" + tasks.size() + " nhiệm vụ đã xong");
+                  for (final String t : tasks) {
+                      boolean done = Tasks.isDone(a, t);
+                      TextView row = Ui.text(a, (done ? "✅  " : "⬜  ") + t, 15, done ? Ui.MUTED : Ui.TEXT, false);
+                      row.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+                      row.setOnClickListener(v -> {
+                          int got = Tasks.toggle(a, t);
+                          if (got > 0) {
+                              Toast.makeText(a, "🎉 Hoàn thành hết nhiệm vụ! Đã tự động điểm danh +" + got + " điểm",
+                                      Toast.LENGTH_LONG).show();
+                          }
+                          update();
+                          TaskWidget.updateAll(a);
+                          if (TasksCard.this.onChange != null) TasksCard.this.onChange.run();
+                      });
+                      list.addView(row, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                  }
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/TaskWidget.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/TaskWidget.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.view.View;
+          import android.widget.RemoteViews;
+          import android.widget.Toast;
+
+          import java.util.List;
+
+          /** Widget nhiệm vụ: tích hoàn thành từng việc hoặc bấm điểm danh ngay trên màn hình chính. */
+          public class TaskWidget extends AppWidgetProvider {
+              static final String ACTION_TOGGLE = "vn.thpt2027.countdown.TASK_TOGGLE";
+              static final String ACTION_CHECKIN = "vn.thpt2027.countdown.TASK_CHECKIN";
+              private static final int[] ROWS = {R.id.tw_t1, R.id.tw_t2, R.id.tw_t3, R.id.tw_t4};
+
+              @Override
+              public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+                  updateAll(c);
+              }
+
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  super.onReceive(c, i);
+                  String a = i.getAction();
+                  if (ACTION_TOGGLE.equals(a)) {
+                      int idx = i.getIntExtra("i", -1);
+                      List<String> t = Tasks.today(c);
+                      if (idx >= 0 && idx < t.size()) {
+                          int got = Tasks.toggle(c, t.get(idx));
+                          if (got > 0) {
+                              Toast.makeText(c, "🎉 Hoàn thành hết! Đã tự động điểm danh +" + got + " điểm",
+                                      Toast.LENGTH_LONG).show();
+                          }
+                      }
+                      updateAll(c);
+                  } else if (ACTION_CHECKIN.equals(a)) {
+                      int got = Streak.checkIn(c);
+                      Toast.makeText(c, got < 0 ? "Hôm nay bạn đã điểm danh rồi"
+                              : "Điểm danh thành công! +" + got + " điểm 🔥", Toast.LENGTH_SHORT).show();
+                      updateAll(c);
+                  } else if (Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {
+                      updateAll(c);
+                  }
+              }
+
+              private static int flags() {
+                  int f = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= 23) f |= PendingIntent.FLAG_IMMUTABLE;
+                  return f;
+              }
+
+              private static PendingIntent broadcast(Context c, String action, int idx, int req) {
+                  Intent i = new Intent(c, TaskWidget.class);
+                  i.setAction(action);
+                  i.putExtra("i", idx);
+                  return PendingIntent.getBroadcast(c, req, i, flags());
+              }
+
+              static void updateAll(Context c) {
+                  AppWidgetManager m = AppWidgetManager.getInstance(c);
+                  int[] ids = m.getAppWidgetIds(new ComponentName(c, TaskWidget.class));
+                  if (ids == null || ids.length == 0) return;
+
+                  RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.task_widget);
+                  v.setTextViewText(R.id.tw_streak, "🔥 " + Streak.current(c) + " ngày");
+                  boolean done = Streak.doneToday(c);
+                  v.setTextViewText(R.id.tw_checkin, done ? "Đã điểm danh ✓" : "Điểm danh ✓");
+                  v.setInt(R.id.tw_checkin, "setBackgroundResource", done ? R.drawable.task_btn_done : R.drawable.task_btn_bg);
+                  v.setOnClickPendingIntent(R.id.tw_checkin, broadcast(c, ACTION_CHECKIN, -1, 90));
+
+                  PendingIntent open = PendingIntent.getActivity(c, 91, new Intent(c, MainActivity.class), flags());
+                  v.setOnClickPendingIntent(R.id.tw_streak, open);
+                  v.setOnClickPendingIntent(R.id.tw_summary, open);
+
+                  List<String> tasks = Tasks.today(c);
+                  v.setTextViewText(R.id.tw_summary, "Nhiệm vụ hôm nay · " + Tasks.doneCount(c) + "/" + tasks.size());
+                  for (int i = 0; i < ROWS.length; i++) {
+                      if (i < tasks.size()) {
+                          String t = tasks.get(i);
+                          boolean d = Tasks.isDone(c, t);
+                          v.setViewVisibility(ROWS[i], View.VISIBLE);
+                          v.setTextViewText(ROWS[i], (d ? "✅  " : "⬜  ") + t);
+                          v.setTextColor(ROWS[i], d ? 0xFF8A93B2 : 0xFF1C2440);
+                          v.setOnClickPendingIntent(ROWS[i], broadcast(c, ACTION_TOGGLE, i, 100 + i));
+                      } else {
+                          v.setViewVisibility(ROWS[i], View.GONE);
+                      }
+                  }
+                  if (tasks.size() > ROWS.length) {
+                      v.setViewVisibility(R.id.tw_more, View.VISIBLE);
+                      v.setTextViewText(R.id.tw_more, "+" + (tasks.size() - ROWS.length) + " nhiệm vụ nữa, mở ứng dụng để xem");
+                      v.setOnClickPendingIntent(R.id.tw_more, open);
+                  } else {
+                      v.setViewVisibility(R.id.tw_more, View.GONE);
+                  }
+                  m.updateAppWidget(ids, v);
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/ScheduleActivity.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/ScheduleActivity.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.app.TimePickerDialog;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.text.InputType;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.EditText;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.Switch;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.List;
+          import java.util.Locale;
+
+          public class ScheduleActivity extends Activity {
+              private LinearLayout listBox;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  LinearLayout box = Ui.page(this, "Lịch học của tôi", true);
+                  Ui.add(box, Ui.text(this,
+                          "Thêm các buổi học hằng ngày. Ứng dụng sẽ gửi thông báo đúng giờ trên điện thoại "
+                                  + "(có thể lệch vài phút do Android tiết kiệm pin). Lịch hôm nay cũng hiện ở mục "
+                                  + "Nhiệm vụ hôm nay và widget.", 14, Ui.MUTED, false), 6);
+                  Ui.add(box, Ui.button(this, "＋  Thêm lịch học", Ui.BLUE, v -> showAdd()), 14);
+                  listBox = new LinearLayout(this);
+                  listBox.setOrientation(LinearLayout.VERTICAL);
+                  Ui.add(box, listBox, 8);
+                  fill();
+              }
+
+              private void askNotifPermission() {
+                  if (Build.VERSION.SDK_INT >= 33
+                          && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                          != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+                  }
+              }
+
+              private void fill() {
+                  listBox.removeAllViews();
+                  List<Reminders.Item> items = Reminders.list(this);
+                  if (items.isEmpty()) {
+                      Ui.add(listBox, Ui.text(this, "Chưa có lịch học nào. Bấm \"Thêm lịch học\" để bắt đầu.",
+                              15, Ui.TEXT, false), 12);
+                      return;
+                  }
+                  for (final Reminders.Item it : items) {
+                      LinearLayout card = Ui.makeCard(this);
+
+                      LinearLayout r1 = new LinearLayout(this);
+                      r1.setOrientation(LinearLayout.HORIZONTAL);
+                      r1.setGravity(Gravity.CENTER_VERTICAL);
+                      TextView time = Ui.text(this, it.timeText(), 26, Ui.BLUE, true);
+                      LinearLayout col = new LinearLayout(this);
+                      col.setOrientation(LinearLayout.VERTICAL);
+                      col.addView(Ui.text(this, it.title, 16, Ui.TEXT, true));
+                      col.addView(Ui.text(this, it.daysText(), 13, Ui.MUTED, false));
+                      Switch sw = new Switch(this);
+                      sw.setChecked(it.notify);
+                      sw.setOnCheckedChangeListener((b, on) -> {
+                          if (on) askNotifPermission();
+                          Reminders.setNotify(this, it.id, on);
+                      });
+                      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                      cp.leftMargin = Ui.dp(this, 16);
+                      r1.addView(time, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                      r1.addView(col, cp);
+                      r1.addView(sw, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                      card.addView(r1, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                      TextView del = Ui.text(this, "Xóa lịch này", 13, Ui.RED, true);
+                      del.setPadding(0, Ui.dp(this, 10), 0, 0);
+                      del.setOnClickListener(v -> new AlertDialog.Builder(this)
+                              .setTitle("Xóa lịch học?")
+                              .setMessage(it.timeText() + " · " + it.title)
+                              .setPositiveButton("Xóa", (d, w) -> {
+                                  Reminders.remove(this, it.id);
+                                  TaskWidget.updateAll(this);
+                                  fill();
+                              })
+                              .setNegativeButton("Hủy", null)
+                              .show());
+                      card.addView(del, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+                      Ui.add(listBox, card, 12);
+                  }
+              }
+
+              private void showAdd() {
+                  final int[] time = {19, 0};
+                  final boolean[] days = new boolean[7];
+                  for (int i = 0; i < 7; i++) days[i] = true;
+
+                  LinearLayout form = new LinearLayout(this);
+                  form.setOrientation(LinearLayout.VERTICAL);
+                  int p = Ui.dp(this, 20);
+                  form.setPadding(p, Ui.dp(this, 8), p, 0);
+
+                  final EditText title = new EditText(this);
+                  title.setHint("Ví dụ: Học Toán, Bài 1");
+                  title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                  form.addView(title, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+
+                  LinearLayout subjects = new LinearLayout(this);
+                  subjects.setOrientation(LinearLayout.HORIZONTAL);
+                  for (String s : Prefs.combo(this)) {
+                      final String label = "Học " + Prefs.shortName(s);
+                      TextView chip = Ui.chip(this, Prefs.shortName(s), false);
+                      chip.setTextSize(12);
+                      chip.setOnClickListener(v -> {
+                          title.setText(label);
+                          title.setSelection(label.length());
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP);
+                      lp.rightMargin = Ui.dp(this, 6);
+                      subjects.addView(chip, lp);
+                  }
+                  HorizontalScrollView hs = new HorizontalScrollView(this);
+                  hs.setHorizontalScrollBarEnabled(false);
+                  hs.addView(subjects);
+                  form.addView(hs, Ui.lp(this, Ui.MATCH, Ui.WRAP, 8));
+
+                  final TextView timeBtn = Ui.selector(this, "Giờ: 19:00", null);
+                  timeBtn.setOnClickListener(v -> new TimePickerDialog(this, (view, h, m) -> {
+                      time[0] = h;
+                      time[1] = m;
+                      Ui.setSelector(timeBtn, String.format(Locale.US, "Giờ: %02d:%02d", h, m));
+                  }, time[0], time[1], true).show());
+                  form.addView(timeBtn, Ui.lp(this, Ui.MATCH, Ui.WRAP, 14));
+
+                  LinearLayout dayRow = new LinearLayout(this);
+                  dayRow.setOrientation(LinearLayout.HORIZONTAL);
+                  for (int i = 0; i < 7; i++) {
+                      final int idx = i;
+                      final TextView chip = Ui.chip(this, Reminders.DAY_NAMES[i], true);
+                      chip.setTextSize(12);
+                      chip.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
+                      chip.setOnClickListener(v -> {
+                          days[idx] = !days[idx];
+                          Ui.styleChip(chip, days[idx]);
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                      if (i > 0) lp.leftMargin = Ui.dp(this, 4);
+                      dayRow.addView(chip, lp);
+                  }
+                  form.addView(dayRow, Ui.lp(this, Ui.MATCH, Ui.WRAP, 14));
+
+                  final Switch notify = new Switch(this);
+                  notify.setText("Gửi thông báo nhắc giờ học");
+                  notify.setChecked(true);
+                  form.addView(notify, Ui.lp(this, Ui.MATCH, Ui.WRAP, 14));
+
+                  ScrollView sv = new ScrollView(this);
+                  sv.addView(form);
+                  new AlertDialog.Builder(this)
+                          .setTitle("Thêm lịch học")
+                          .setView(sv)
+                          .setPositiveButton("Lưu", (d, w) -> {
+                              int mask = 0;
+                              for (int i = 0; i < 7; i++) if (days[i]) mask |= 1 << i;
+                              if (mask == 0) {
+                                  Toast.makeText(this, "Hãy chọn ít nhất một ngày trong tuần", Toast.LENGTH_SHORT).show();
+                                  return;
+                              }
+                              if (notify.isChecked()) askNotifPermission();
+                              Reminders.add(this, time[0], time[1], mask, notify.isChecked(), title.getText().toString());
+                              TaskWidget.updateAll(this);
+                              fill();
+                          })
+                          .setNegativeButton("Hủy", null)
+                          .show();
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/PlanActivity.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/PlanActivity.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          import java.text.SimpleDateFormat;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.TimeZone;
+
+          /** Lộ trình học theo mục tiêu điểm, tiến độ bài học và số ngày còn lại. */
+          public class PlanActivity extends Activity {
+              private static final long P2_DAYS = 120L;
+              private static final long P3_DAYS = 45L;
+
+              private static String date(long ms) {
+                  SimpleDateFormat f = new SimpleDateFormat("dd/MM/yyyy", Locale.US);
+                  f.setTimeZone(TimeZone.getTimeZone("GMT+07:00"));
+                  return f.format(new java.util.Date(ms));
+              }
+
+              private static String tier(float g) {
+                  if (g < 0f) return "Hãy đặt mục tiêu điểm cho môn này ở mục Mục tiêu điểm để có phương pháp phù hợp.";
+                  if (g >= 8.5f) {
+                      return "Mục tiêu cao: ngoài nắm chắc nền tảng, mỗi tuần làm 1-2 đề nâng cao, tập trung câu vận dụng và "
+                              + "vận dụng cao, ghi lỗi sai vào sổ và xem lại cuối tuần.";
+                  }
+                  if (g >= 7f) {
+                      return "Mục tiêu khá: chắc phần nhận biết và thông hiểu (khoảng 80% đề), mỗi tuần 1 đề tổng hợp, "
+                              + "luyện kĩ các dạng câu hay gặp trước khi sang câu khó.";
+                  }
+                  return "Mục tiêu nền tảng: học chắc lí thuyết, làm bài tập cơ bản mỗi ngày, ưu tiên toàn bộ câu dễ và "
+                          + "trung bình, đừng sa đà vào câu khó.";
+              }
+
+              private static String tip(String s) {
+                  switch (s) {
+                      case "Toán":
+                          return "Học công thức theo chương, mỗi ngày 10-15 câu trắc nghiệm, luyện tốc độ và kiểm tra lại bằng cách thử đáp án.";
+                      case "Ngữ văn":
+                          return "Mỗi tuần viết 1 bài nghị luận văn học và 1 đoạn nghị luận xã hội, đọc hiểu 2-3 văn bản.";
+                      case "Vật lý":
+                      case "Hóa học":
+                      case "Sinh học":
+                          return "Đi theo trình tự: nắm lí thuyết, làm bài tập theo chuyên đề, rồi luyện đề tổng hợp.";
+                      case "Lịch sử":
+                          return "Lập sơ đồ mốc thời gian và bảng so sánh sự kiện, ôn theo từng giai đoạn.";
+                      case "Địa lí":
+                          return "Kết hợp Atlat với bảng số liệu, vẽ lại biểu đồ thường gặp, ôn theo từng vùng.";
+                      case "Ngoại ngữ":
+                          return "Mỗi ngày học từ vựng, mỗi tuần luyện đọc hiểu và ngữ pháp trọng tâm.";
+                      case "Tin học":
+                          return "Thực hành thao tác và làm bài tập tình huống sau mỗi chủ đề.";
+                      default:
+                          return "Chia nhỏ bài học theo tuần và luyện đề đều đặn.";
+                  }
+              }
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  final String[] combo = Prefs.combo(this);
+                  long now = System.currentTimeMillis();
+                  int daysLeft = Countdown.daysLeft(now);
+                  LinearLayout box = Ui.page(this, "Lộ trình học", true);
+
+                  float sum = 0f;
+                  int n = 0;
+                  float[] goal = new float[4];
+                  for (int i = 0; i < 4; i++) {
+                      goal[i] = Prefs.goal(this, combo[i]);
+                      if (goal[i] >= 0f) {
+                          sum += goal[i];
+                          n++;
+                      }
+                  }
+                  float avg = n == 0 ? -1f : sum / n;
+
+                  // --- Tổng quan ---
+                  LinearLayout top = Ui.makeCard(this);
+                  top.addView(Ui.text(this, "Mục tiêu của bạn", 16, Ui.BLUE, true));
+                  String head = n == 0
+                          ? "Bạn chưa đặt mục tiêu điểm. Hãy vào Mục tiêu điểm để lộ trình sát với bạn hơn."
+                          : "Đạt " + Prefs.fmtVi(sum) + " điểm cho " + n + " môn (trung bình " + Prefs.fmtVi(avg) + " điểm mỗi môn).";
+                  Ui.add(top, Ui.text(this, head, 15, Ui.TEXT, false), 6);
+                  Ui.add(top, Ui.text(this, "Còn " + daysLeft + " ngày đến kì thi (" + date(Countdown.EXAM) + ").",
+                          14, Ui.MUTED, false), 4);
+                  Ui.add(box, top, 14);
+
+                  // --- Mốc thời gian ---
+                  long p2 = Countdown.EXAM - P2_DAYS * Countdown.DAY;
+                  long p3 = Countdown.EXAM - P3_DAYS * Countdown.DAY;
+                  long deadline = daysLeft > 150 ? p2 : (daysLeft > 52 ? p3 : Countdown.EXAM - 7L * Countdown.DAY);
+                  float daysToDeadline = Math.max(1f, (deadline - now) / (float) Countdown.DAY);
+
+                  int totalDone = 0;
+                  int totalAll = 0;
+                  float[] pct = new float[4];
+                  int[] remain = new int[4];
+                  for (int i = 0; i < 4; i++) {
+                      int[] k = Curriculum.count(this, combo[i]);
+                      totalDone += k[0];
+                      totalAll += k[1];
+                      pct[i] = k[1] == 0 ? 0f : (float) k[0] / k[1];
+                      remain[i] = k[1] - k[0];
+                  }
+
+                  // --- Hôm nay ---
+                  int minutes = avg < 0f ? 150 : (avg >= 8.5f ? 240 : (avg >= 7f ? 180 : 120));
+                  int a = 0;
+                  int b = 1;
+                  float ga = -1f;
+                  float gb = -1f;
+                  for (int i = 0; i < 4; i++) {
+                      float g = (goal[i] >= 0f ? goal[i] : 7f) / 10f * (1f - pct[i]);
+                      if (g > ga) {
+                          gb = ga;
+                          b = a;
+                          ga = g;
+                          a = i;
+                      } else if (g > gb) {
+                          gb = g;
+                          b = i;
+                      }
+                  }
+                  LinearLayout today = Ui.makeCard(this);
+                  today.addView(Ui.text(this, "Hôm nay bạn nên làm (khoảng " + (minutes / 60f > 3.5f ? "4" : Prefs.fmtVi(minutes / 60f))
+                          + " giờ)", 16, Ui.BLUE, true));
+                  Ui.add(today, line(combo[a], Math.round(minutes * 0.4f)), 8);
+                  Ui.add(today, line(combo[b], Math.round(minutes * 0.3f)), 8);
+                  Ui.add(today, Ui.text(this, "🔁  Ôn lại: xem lại 1 bài đã học trước đó và ghi sổ lỗi sai (khoảng "
+                          + Math.round(minutes * 0.3f) + " phút).", 15, Ui.TEXT, false), 8);
+                  Ui.add(today, Ui.text(this, "🔥  Nhớ tích nhiệm vụ để điểm danh hôm nay.", 15, Ui.TEXT, false), 8);
+                  Ui.add(box, today, 14);
+
+                  // --- So với kế hoạch ---
+                  long windowEnd = p2;
+                  float expected = now >= windowEnd ? 1f
+                          : Math.max(0f, Math.min(1f, (now - Countdown.START) / (float) (windowEnd - Countdown.START)));
+                  float actual = totalAll == 0 ? 0f : (float) totalDone / totalAll;
+                  LinearLayout pc = Ui.makeCard(this);
+                  pc.addView(Ui.text(this, "Tiến độ so với kế hoạch", 16, Ui.BLUE, true));
+                  Ui.add(pc, Ui.text(this, "Kế hoạch gợi ý: học xong kiến thức trước " + date(p2)
+                          + ". Đến hôm nay nên đạt khoảng " + Math.round(expected * 100) + "%.", 14, Ui.MUTED, false), 6);
+                  Ui.add(pc, Ui.text(this, "Bạn đang ở " + Math.round(actual * 100) + "% (" + totalDone + "/" + totalAll + " mục)",
+                          15, Ui.TEXT, true), 8);
+                  pc.addView(Ui.makeBar(this, actual, Ui.BLUE2), Ui.lp(this, Ui.MATCH, Ui.dp(this, 8), 6));
+                  String verdict;
+                  if (totalAll == 0) verdict = "Chưa có mục ôn nào để so sánh.";
+                  else if (actual >= expected - 0.03f) verdict = "👍 Bạn đang đúng hoặc vượt kế hoạch, hãy giữ nhịp này.";
+                  else verdict = "⏳ Bạn đang chậm hơn kế hoạch khoảng " + Math.round((expected - actual) * 100)
+                          + "%. Đừng lo, hãy tăng số bài mỗi tuần theo gợi ý bên dưới.";
+                  Ui.add(pc, Ui.text(this, verdict, 14, Ui.TEXT, false), 8);
+                  Ui.add(box, pc, 14);
+
+                  // --- Từng môn ---
+                  Ui.add(box, Ui.text(this, "Kế hoạch từng môn", 18, Ui.BLUE, true), 20);
+                  for (int i = 0; i < 4; i++) {
+                      LinearLayout c = Ui.makeCard(this);
+                      String g = goal[i] >= 0f ? "mục tiêu " + Prefs.fmtVi(goal[i]) + " điểm" : "chưa đặt mục tiêu";
+                      c.addView(Ui.text(this, Prefs.shortName(combo[i]) + " · " + g, 16, Ui.TEXT, true));
+                      c.addView(Ui.makeBar(this, pct[i], Ui.BLUE2), Ui.lp(this, Ui.MATCH, Ui.dp(this, 8), 8));
+                      int quota = remain[i] == 0 ? 0 : (int) Math.ceil(remain[i] / (daysToDeadline / 7f));
+                      String prog = "Còn " + remain[i] + " mục chưa xong";
+                      if (remain[i] > 0) prog += ". Cần khoảng " + quota + " mục mỗi tuần để kịp mốc " + date(deadline) + ".";
+                      else if (Curriculum.count(this, combo[i])[1] > 0) prog += ". Bạn đã học xong, hãy chuyển sang luyện đề.";
+                      else prog = "Chưa có mục ôn. Hãy thêm bài ở mục Tiến độ ôn thi.";
+                      Ui.add(c, Ui.text(this, prog, 14, Ui.TEXT, false), 8);
+                      Ui.add(c, Ui.text(this, tier(goal[i]), 14, Ui.MUTED, false), 6);
+                      Ui.add(c, Ui.text(this, "Gợi ý riêng: " + tip(combo[i]), 14, Ui.MUTED, false), 6);
+                      Ui.add(box, c, 10);
+                  }
+
+                  // --- Các giai đoạn ---
+                  LinearLayout ph = Ui.makeCard(this);
+                  ph.addView(Ui.text(this, "Các giai đoạn ôn thi", 16, Ui.BLUE, true));
+                  String[] t = {"Giai đoạn 1 · Học xong kiến thức", "Giai đoạn 2 · Luyện đề theo chuyên đề", "Giai đoạn 3 · Tổng ôn và thi thử"};
+                  String[] d = {"Từ nay đến " + date(p2) + ": hoàn thành các bài còn lại, làm bài tập sau mỗi bài.",
+                          date(p2) + " đến " + date(p3) + ": luyện đề theo chuyên đề, vá lỗ hổng kiến thức.",
+                          date(p3) + " đến " + date(Countdown.EXAM) + ": tổng ôn, thi thử đúng giờ, giữ sức khỏe và giấc ngủ."};
+                  int cur = now < p2 ? 0 : (now < p3 ? 1 : 2);
+                  for (int i = 0; i < 3; i++) {
+                      Ui.add(ph, Ui.text(this, (i == cur ? "▶ " : "") + t[i] + (i == cur ? "  (bạn đang ở đây)" : ""),
+                              15, i == cur ? Ui.BLUE2 : Ui.TEXT, true), 12);
+                      Ui.add(ph, Ui.text(this, d[i], 14, Ui.MUTED, false), 2);
+                  }
+                  Ui.add(box, ph, 14);
+
+                  Ui.add(box, Ui.button(this, "Mở tiến độ ôn thi", Ui.BLUE, v ->
+                          startActivity(new Intent(this, ProgressActivity.class))), 18);
+                  Ui.add(box, Ui.button(this, "Thêm lịch học và nhắc giờ", Ui.BLUE2, v ->
+                          startActivity(new Intent(this, ScheduleActivity.class))), 10);
+              }
+
+              private TextView line(String subject, int minutes) {
+                  List<String> next = Curriculum.next(this, subject, 1);
+                  String what = next.isEmpty() ? "luyện đề hoặc ôn lại các bài đã học" : "học \"" + next.get(0) + "\"";
+                  return Ui.text(this, "📘  " + Prefs.shortName(subject) + ": " + what + ", rồi làm 10-15 câu luyện tập (khoảng "
+                          + minutes + " phút).", 15, Ui.TEXT, false);
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/java/vn/thpt2027/countdown/CareerQuizActivity.java')"
+          cat > 'app/src/main/java/vn/thpt2027/countdown/CareerQuizActivity.java' <<'EOF_SRC'
+          package vn.thpt2027.countdown;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Comparator;
+          import java.util.List;
+
+          /** Trắc nghiệm hướng nghiệp: sở thích (Holland), năng lực, giá trị nghề và thần số học. */
+          public class CareerQuizActivity extends Activity {
+              // Thứ tự nhóm: R, I, A, S, E, C
+              private static final String[] TYPE_NAMES = {
+                      "Kĩ thuật - thực hành (R)", "Nghiên cứu - phân tích (I)", "Nghệ thuật - sáng tạo (A)",
+                      "Xã hội - giúp đỡ (S)", "Quản lí - thuyết phục (E)", "Nghiệp vụ - tổ chức (C)"
+              };
+              private static final String TYPE_LETTERS = "RIASEC";
+
+              private static final String[] INTERESTS = {
+                      "Lắp ráp, sửa chữa máy móc, đồ điện",
+                      "Làm việc ngoài trời, với cây cối, động vật",
+                      "Dùng dụng cụ, vận hành thiết bị",
+                      "Tìm hiểu vì sao hiện tượng xảy ra, làm thí nghiệm",
+                      "Giải các bài toán khó, suy nghĩ logic",
+                      "Đọc về khoa học, công nghệ mới",
+                      "Vẽ, thiết kế, chụp ảnh hoặc làm video",
+                      "Viết, sáng tác, kể chuyện",
+                      "Âm nhạc, nghệ thuật biểu diễn",
+                      "Giúp đỡ, giảng giải cho người khác",
+                      "Lắng nghe và tư vấn cho bạn bè",
+                      "Làm việc nhóm, hoạt động tình nguyện",
+                      "Thuyết trình, thuyết phục trước đám đông",
+                      "Tổ chức, dẫn dắt một nhóm",
+                      "Kinh doanh, bán hàng, tạo ra sản phẩm riêng",
+                      "Sắp xếp số liệu, hồ sơ cẩn thận",
+                      "Công việc có quy trình rõ ràng, chính xác",
+                      "Tính toán, quản lí chi tiêu, sổ sách"
+              };
+              private static final String[] ABILITIES = {
+                      "Tính toán, tư duy logic", "Ngôn ngữ, diễn đạt và giao tiếp",
+                      "Quan sát, tìm hiểu khoa học tự nhiên", "Sáng tạo, thẩm mỹ",
+                      "Tổ chức, dẫn dắt người khác", "Khéo tay, làm việc thực hành"
+              };
+              private static final int[][] ABILITY_TYPES = {{1, 5}, {3, 4}, {1, 0}, {2}, {4}, {0}};
+              private static final String[] VALUES = {
+                      "Công việc ổn định, lâu dài", "Thu nhập cao, nhiều cơ hội thăng tiến",
+                      "Được sáng tạo, thể hiện bản thân", "Giúp ích cho mọi người, xã hội",
+                      "Khám phá, nghiên cứu điều mới", "Làm việc thực tế với máy móc, công trình, thiên nhiên"
+              };
+              private static final int[][] VALUE_TYPES = {{5, 3}, {4, 1}, {2}, {3}, {1}, {0}};
+
+              private static final class Career {
+                  final String name;
+                  final String majors;
+                  final String[] combos;
+                  final float[] w;
+
+                  Career(String name, String majors, String combos, float r, float i, float a, float s, float e, float c) {
+                      this.name = name;
+                      this.majors = majors;
+                      this.combos = combos.length() == 0 ? new String[0] : combos.split(",");
+                      this.w = new float[]{r, i, a, s, e, c};
+                  }
+              }
+
+              private static final Career[] CAREERS = {
+                      new Career("Công nghệ thông tin và trí tuệ nhân tạo",
+                              "Khoa học máy tính, Kĩ thuật phần mềm, Trí tuệ nhân tạo, An toàn thông tin, Khoa học dữ liệu",
+                              "A00,A01,D01", 0.4f, 1f, 0.1f, 0f, 0.1f, 0.5f),
+                      new Career("Kĩ thuật cơ khí, điện, tự động hóa",
+                              "Cơ điện tử, Kĩ thuật điện - điện tử, Tự động hóa, Công nghệ ô tô, Robot",
+                              "A00,A01", 1f, 0.7f, 0.1f, 0f, 0.1f, 0.3f),
+                      new Career("Xây dựng, kiến trúc, giao thông",
+                              "Kĩ thuật xây dựng, Kiến trúc, Quy hoạch, Cầu đường, Quản lí đất đai",
+                              "A00,A01", 0.9f, 0.5f, 0.6f, 0f, 0.1f, 0.2f),
+                      new Career("Y khoa, dược và chăm sóc sức khỏe",
+                              "Y đa khoa, Răng hàm mặt, Dược học, Điều dưỡng, Kĩ thuật xét nghiệm",
+                              "B00,A00,D07,D08", 0.2f, 0.8f, 0f, 0.9f, 0f, 0.2f),
+                      new Career("Khoa học tự nhiên, sinh học, môi trường, thực phẩm",
+                              "Công nghệ sinh học, Hóa học, Khoa học môi trường, Công nghệ thực phẩm, Vật lí",
+                              "A00,B00,D07,A02", 0.4f, 1f, 0.1f, 0.1f, 0f, 0.2f),
+                      new Career("Toán, thống kê, phân tích dữ liệu",
+                              "Toán ứng dụng, Thống kê, Khoa học dữ liệu, Tài chính định lượng, Bảo hiểm",
+                              "A00,A01,D01", 0f, 1f, 0f, 0f, 0.1f, 0.8f),
+                      new Career("Kinh tế, tài chính, ngân hàng, kế toán",
+                              "Kinh tế, Tài chính - Ngân hàng, Kế toán - Kiểm toán, Kinh tế quốc tế",
+                              "A00,A01,D01", 0f, 0.5f, 0f, 0.1f, 0.6f, 1f),
+                      new Career("Quản trị kinh doanh, marketing, logistics",
+                              "Quản trị kinh doanh, Marketing, Thương mại điện tử, Logistics, Kinh doanh quốc tế",
+                              "A00,A01,D01", 0.1f, 0.2f, 0.3f, 0.4f, 1f, 0.5f),
+                      new Career("Luật, hành chính, quan hệ quốc tế",
+                              "Luật, Luật kinh tế, Quan hệ quốc tế, Hành chính công",
+                              "C00,D01,D09,D14", 0f, 0.3f, 0.1f, 0.5f, 0.9f, 0.6f),
+                      new Career("Sư phạm và giáo dục",
+                              "Sư phạm các môn, Giáo dục tiểu học, Giáo dục mầm non",
+                              "", 0f, 0.4f, 0.4f, 1f, 0.3f, 0.2f),
+                      new Career("Ngôn ngữ và văn hóa",
+                              "Ngôn ngữ Anh, Trung, Nhật, Hàn, Pháp, Đức, Văn hóa học, Đông phương học",
+                              "D01,D14,D15,D09", 0f, 0.3f, 0.7f, 0.7f, 0.3f, 0.1f),
+                      new Career("Báo chí, truyền thông, quan hệ công chúng",
+                              "Báo chí, Truyền thông đa phương tiện, Quan hệ công chúng, Quảng cáo",
+                              "C00,D01,D14,D15", 0f, 0.2f, 0.9f, 0.6f, 0.7f, 0.1f),
+                      new Career("Thiết kế, mĩ thuật, đồ họa, game",
+                              "Thiết kế đồ họa, Thiết kế nội thất, Thiết kế thời trang, Mĩ thuật ứng dụng, Game",
+                              "", 0.3f, 0.2f, 1f, 0.1f, 0.2f, 0.1f),
+                      new Career("Tâm lí, xã hội, công tác xã hội",
+                              "Tâm lí học, Xã hội học, Công tác xã hội, Giáo dục đặc biệt",
+                              "C00,D01,D14", 0f, 0.5f, 0.4f, 1f, 0.2f, 0.1f),
+                      new Career("Du lịch, khách sạn, nhà hàng, sự kiện",
+                              "Quản trị du lịch - lữ hành, Quản trị khách sạn, Quản trị sự kiện",
+                              "D01,C00,D10,A01", 0.1f, 0f, 0.4f, 0.7f, 0.8f, 0.3f),
+                      new Career("Nông - lâm - thủy sản, thú y",
+                              "Nông học, Thú y, Chăn nuôi, Lâm sinh, Nuôi trồng thủy sản",
+                              "B00,A00,D08", 0.9f, 0.6f, 0f, 0.2f, 0.1f, 0.2f),
+                      new Career("Năng lượng, dầu khí, địa chất, mỏ",
+                              "Kĩ thuật dầu khí, Địa chất, Kĩ thuật mỏ, Năng lượng tái tạo",
+                              "A00,A01,D07", 0.9f, 0.7f, 0f, 0f, 0.1f, 0.3f),
+                      new Career("Hàng không, hàng hải, giao thông vận tải",
+                              "Kĩ thuật hàng không, Điều khiển tàu biển, Khai thác vận tải, Logistics",
+                              "A00,A01", 0.8f, 0.3f, 0f, 0.1f, 0.5f, 0.5f)
+              };
+
+              // Thần số học: số chủ đạo -> mô tả và thiên hướng nhóm nghề (R,I,A,S,E,C)
+              private static String lifeText(int n) {
+                  switch (n) {
+                      case 1: return "Người tiên phong: độc lập, quyết đoán, thích dẫn dắt. Hợp vai trò khởi nghiệp, quản lí, kĩ thuật, công nghệ.";
+                      case 2: return "Người hòa giải: nhạy cảm, hợp tác tốt. Hợp giáo dục, tư vấn, y tế, hành chính.";
+                      case 3: return "Người truyền cảm hứng: sáng tạo, giao tiếp tốt. Hợp truyền thông, nghệ thuật, ngôn ngữ, marketing.";
+                      case 4: return "Người xây dựng: kỉ luật, thực tế, tỉ mỉ. Hợp kĩ thuật, xây dựng, kế toán, quản trị hệ thống.";
+                      case 5: return "Người tự do: linh hoạt, ham trải nghiệm. Hợp du lịch, kinh doanh, truyền thông, công nghệ.";
+                      case 6: return "Người chăm sóc: trách nhiệm, giàu tình thương. Hợp y tế, giáo dục, tâm lí, thiết kế.";
+                      case 7: return "Người phân tích: thích nghiên cứu, đi vào chiều sâu. Hợp khoa học, công nghệ, y dược, dữ liệu.";
+                      case 8: return "Người quản trị: tham vọng, giỏi tổ chức. Hợp kinh tế, tài chính, luật, quản lí.";
+                      case 9: return "Người nhân văn: giàu lí tưởng, vì cộng đồng. Hợp xã hội, giáo dục, y tế, nghệ thuật.";
+                      case 11: return "Số bậc thầy 11: trực giác tốt, truyền cảm hứng. Hợp nghệ thuật, tâm lí, giáo dục, nghiên cứu.";
+                      case 22: return "Số bậc thầy 22: giỏi kiến tạo những công trình lớn. Hợp kiến trúc, kĩ thuật, quản lí dự án, kinh doanh.";
+                      default: return "Số bậc thầy 33: tận tâm phục vụ và dìu dắt người khác. Hợp giáo dục, y tế, công tác xã hội, nghệ thuật.";
+                  }
+              }
+
+              private static int[] lifeTypes(int n) {
+                  switch (n) {
+                      case 1: return new int[]{4, 0, 1};
+                      case 2: return new int[]{3, 5};
+                      case 3: return new int[]{2, 3, 4};
+                      case 4: return new int[]{0, 5};
+                      case 5: return new int[]{4, 2};
+                      case 6: return new int[]{3, 2};
+                      case 7: return new int[]{1};
+                      case 8: return new int[]{4, 5};
+                      case 9: return new int[]{3, 2};
+                      case 11: return new int[]{2, 1, 3};
+                      case 22: return new int[]{0, 4, 1};
+                      default: return new int[]{3, 2};
+                  }
+              }
+
+              private static int reduce(int n) {
+                  while (n > 9 && n != 11 && n != 22 && n != 33) {
+                      int s = 0;
+                      while (n > 0) {
+                          s += n % 10;
+                          n /= 10;
+                      }
+                      n = s;
+                  }
+                  return n;
+              }
+
+              /** Số chủ đạo từ ngày sinh dd/MM/yyyy, 0 nếu chưa có hoặc sai. */
+              private static int lifePath(String birthday) {
+                  try {
+                      String[] p = birthday.split("/");
+                      int d = Integer.parseInt(p[0]);
+                      int m = Integer.parseInt(p[1]);
+                      int y = Integer.parseInt(p[2]);
+                      return reduce(reduce(d) + reduce(m) + reduce(y));
+                  } catch (Exception e) {
+                      return 0;
+                  }
+              }
+
+              private final int[] interest = new int[INTERESTS.length];
+              private final int[] ability = new int[ABILITIES.length];
+              private int value = -1;
+              private LinearLayout results;
+              private ScrollView scroller;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  for (int i = 0; i < interest.length; i++) interest[i] = -1;
+                  for (int i = 0; i < ability.length; i++) ability[i] = -1;
+
+                  LinearLayout box = Ui.page(this, "Trắc nghiệm hướng nghiệp", true);
+                  scroller = (ScrollView) box.getParent();
+                  Ui.add(box, Ui.text(this,
+                          "Trả lời 25 câu ngắn về sở thích, năng lực và điều bạn coi trọng. Ứng dụng kết hợp với ngày sinh "
+                                  + "(thần số học) và tổ hợp môn của bạn để gợi ý nhóm ngành phù hợp.", 14, Ui.MUTED, false), 6);
+
+                  // --- Phần 1 ---
+                  Ui.add(box, Ui.text(this, "Phần 1. Sở thích", 18, Ui.BLUE, true), 18);
+                  Ui.add(box, Ui.text(this, "Bạn thích làm những việc sau đến mức nào?", 14, Ui.MUTED, false), 2);
+                  String[] l3 = {"Thích", "Bình thường", "Không thích"};
+                  final int[] v3 = {2, 1, 0};
+                  for (int i = 0; i < INTERESTS.length; i++) {
+                      LinearLayout c = Ui.makeCard(this);
+                      c.addView(Ui.text(this, (i + 1) + ". " + INTERESTS[i], 15, Ui.TEXT, true));
+                      Ui.add(c, choices(l3, v3, interest, i), 8);
+                      Ui.add(box, c, 10);
+                  }
+
+                  // --- Phần 2 ---
+                  Ui.add(box, Ui.text(this, "Phần 2. Năng lực của bạn", 18, Ui.BLUE, true), 22);
+                  Ui.add(box, Ui.text(this, "Tự đánh giá từ 1 (còn yếu) đến 5 (rất tốt).", 14, Ui.MUTED, false), 2);
+                  String[] l5 = {"1", "2", "3", "4", "5"};
+                  final int[] v5 = {1, 2, 3, 4, 5};
+                  for (int i = 0; i < ABILITIES.length; i++) {
+                      LinearLayout c = Ui.makeCard(this);
+                      c.addView(Ui.text(this, ABILITIES[i], 15, Ui.TEXT, true));
+                      Ui.add(c, choices(l5, v5, ability, i), 8);
+                      Ui.add(box, c, 10);
+                  }
+
+                  // --- Phần 3 ---
+                  Ui.add(box, Ui.text(this, "Phần 3. Điều bạn coi trọng nhất", 18, Ui.BLUE, true), 22);
+                  LinearLayout vc = Ui.makeCard(this);
+                  final TextView[] vchips = new TextView[VALUES.length];
+                  for (int i = 0; i < VALUES.length; i++) {
+                      final int idx = i;
+                      TextView t = Ui.chip(this, VALUES[i], false);
+                      t.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                      t.setOnClickListener(v -> {
+                          value = idx;
+                          for (int k = 0; k < vchips.length; k++) Ui.styleChip(vchips[k], k == idx);
+                      });
+                      vchips[i] = t;
+                      Ui.add(vc, t, i == 0 ? 0 : 8);
+                  }
+                  Ui.add(box, vc, 10);
+
+                  Ui.add(box, Ui.button(this, "Xem gợi ý ngành phù hợp", Ui.BLUE, v -> compute()), 22);
+                  results = new LinearLayout(this);
+                  results.setOrientation(LinearLayout.VERTICAL);
+                  Ui.add(box, results, 8);
+              }
+
+              /** Hàng nút chọn một đáp án; kết quả lưu vào store[idx]. */
+              private LinearLayout choices(String[] labels, final int[] vals, final int[] store, final int idx) {
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  final TextView[] chips = new TextView[labels.length];
+                  for (int k = 0; k < labels.length; k++) {
+                      final int kk = k;
+                      TextView t = Ui.chip(this, labels[k], false);
+                      t.setTextSize(13);
+                      t.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
+                      t.setOnClickListener(v -> {
+                          store[idx] = vals[kk];
+                          for (int j = 0; j < chips.length; j++) Ui.styleChip(chips[j], j == kk);
+                      });
+                      chips[k] = t;
+                      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.WRAP, 1f);
+                      if (k > 0) p.leftMargin = Ui.dp(this, 6);
+                      row.addView(t, p);
+                  }
+                  return row;
+              }
+
+              private void compute() {
+                  int missing = 0;
+                  for (int v : interest) if (v < 0) missing++;
+                  for (int v : ability) if (v < 0) missing++;
+                  if (value < 0) missing++;
+                  if (missing > 0) {
+                      Toast.makeText(this, "Bạn còn " + missing + " câu chưa trả lời", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+
+                  float[] in = new float[6];
+                  for (int i = 0; i < interest.length; i++) in[i / 3] += interest[i] / 6f;
+
+                  float[] ab = new float[6];
+                  int[] abN = new int[6];
+                  for (int i = 0; i < ABILITIES.length; i++) {
+                      for (int t : ABILITY_TYPES[i]) {
+                          ab[t] += (ability[i] - 1) / 4f;
+                          abN[t]++;
+                      }
+                  }
+                  for (int t = 0; t < 6; t++) if (abN[t] > 0) ab[t] /= abN[t];
+
+                  float[] va = new float[6];
+                  for (int t : VALUE_TYPES[value]) va[t] = 1f;
+
+                  int life = lifePath(Prefs.birthday(this));
+                  float[] nu = new float[6];
+                  if (life > 0) for (int t : lifeTypes(life)) nu[t] = 1f;
+
+                  float wi = life > 0 ? 0.5f : 0.55f;
+                  float wa = life > 0 ? 0.3f : 0.35f;
+                  float wv = 0.1f;
+                  float wn = life > 0 ? 0.1f : 0f;
+                  final float[] T = new float[6];
+                  for (int t = 0; t < 6; t++) T[t] = wi * in[t] + wa * ab[t] + wv * va[t] + wn * nu[t];
+
+                  // Mã Holland: 3 nhóm cao nhất
+                  Integer[] order = {0, 1, 2, 3, 4, 5};
+                  java.util.Arrays.sort(order, new Comparator<Integer>() {
+                      @Override
+                      public int compare(Integer x, Integer y) {
+                          return Float.compare(T[y], T[x]);
+                      }
+                  });
+                  String code = "" + TYPE_LETTERS.charAt(order[0]) + TYPE_LETTERS.charAt(order[1]) + TYPE_LETTERS.charAt(order[2]);
+
+                  List<Combos.C> eligible = Combos.eligible(Prefs.combo(this));
+                  final List<float[]> scored = new ArrayList<float[]>();
+                  for (int c = 0; c < CAREERS.length; c++) {
+                      Career k = CAREERS[c];
+                      float s = 0f;
+                      float ws = 0f;
+                      for (int t = 0; t < 6; t++) {
+                          s += k.w[t] * T[t];
+                          ws += k.w[t];
+                      }
+                      float score = s / ws;
+                      if (matchesCombo(k, eligible)) score += 0.04f;
+                      scored.add(new float[]{c, score});
+                  }
+                  Collections.sort(scored, new Comparator<float[]>() {
+                      @Override
+                      public int compare(float[] a, float[] b) {
+                          return Float.compare(b[1], a[1]);
+                      }
+                  });
+
+                  results.removeAllViews();
+                  LinearLayout sum = Ui.makeCard(this);
+                  sum.addView(Ui.text(this, "Kết quả của bạn", 18, Ui.BLUE, true));
+                  Ui.add(sum, Ui.text(this, "Mã nghề nghiệp Holland: " + code, 16, Ui.TEXT, true), 8);
+                  Ui.add(sum, Ui.text(this, "Nổi bật nhất: " + TYPE_NAMES[order[0]] + "; " + TYPE_NAMES[order[1]]
+                          + "; " + TYPE_NAMES[order[2]] + ".", 14, Ui.MUTED, false), 4);
+                  Ui.add(results, sum, 0);
+
+                  LinearLayout nc = Ui.makeCard(this);
+                  nc.addView(Ui.text(this, "Thần số học", 16, Ui.BLUE, true));
+                  if (life > 0) {
+                      Ui.add(nc, Ui.text(this, "Số chủ đạo của bạn: " + life, 15, Ui.TEXT, true), 6);
+                      Ui.add(nc, Ui.text(this, lifeText(life), 14, Ui.TEXT, false), 4);
+                  } else {
+                      Ui.add(nc, Ui.text(this, "Chưa có ngày sinh. Vào Hồ sơ của tôi để nhập ngày sinh, kết quả sẽ có thêm phần thần số học.",
+                              14, Ui.TEXT, false), 6);
+                  }
+                  Ui.add(nc, Ui.text(this, "Lưu ý: thần số học chỉ mang tính tham khảo và chiếm 10% điểm gợi ý. "
+                          + "Phần chính dựa trên sở thích và năng lực (mô hình Holland).", 12, Ui.MUTED, false), 8);
+                  Ui.add(results, nc, 12);
+
+                  Ui.add(results, Ui.text(this, "Nhóm ngành phù hợp nhất với bạn", 18, Ui.BLUE, true), 20);
+                  for (int r = 0; r < 6; r++) {
+                      Career k = CAREERS[(int) scored.get(r)[0]];
+                      float score = scored.get(r)[1];
+                      LinearLayout c = Ui.makeCard(this);
+                      c.addView(Ui.text(this, (r + 1) + ". " + k.name, 16, Ui.TEXT, true));
+                      int pct = Math.max(0, Math.min(100, Math.round(score * 100f)));
+                      Ui.add(c, Ui.text(this, "Điểm phù hợp: " + pct + "/100", 14, Ui.BLUE2, true), 4);
+                      c.addView(Ui.makeBar(this, pct / 100f, Ui.BLUE2), Ui.lp(this, Ui.MATCH, Ui.dp(this, 8), 6));
+                      Ui.add(c, Ui.text(this, "Ngành tiêu biểu: " + k.majors, 14, Ui.TEXT, false), 8);
+                      String cb;
+                      if (k.combos.length == 0) {
+                          cb = "Tổ hợp xét tuyển tùy trường và ngành (có thể cần thi năng khiếu hoặc theo môn dạy).";
+                      } else if (matchesCombo(k, eligible)) {
+                          cb = "✅ Hợp với tổ hợp bạn đang chọn. Tổ hợp thường dùng: " + join(k.combos) + ".";
+                      } else {
+                          cb = "⚠ Thường xét tổ hợp: " + join(k.combos) + ". Khác với tổ hợp hiện tại, hãy cân nhắc.";
+                      }
+                      Ui.add(c, Ui.text(this, cb, 13, Ui.MUTED, false), 6);
+                      Ui.add(results, c, 10);
+                  }
+                  Ui.add(results, Ui.button(this, "Tra cứu trường theo ngành này", Ui.BLUE, v ->
+                          startActivity(new Intent(this, SearchActivity.class))), 16);
+
+                  results.post(() -> scroller.smoothScrollTo(0, results.getTop()));
+              }
+
+              private static String join(String[] a) {
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < a.length; i++) {
+                      if (i > 0) sb.append(", ");
+                      sb.append(a[i]);
+                  }
+                  return sb.toString();
+              }
+
+              private static boolean matchesCombo(Career k, List<Combos.C> eligible) {
+                  for (String code : k.combos) {
+                      for (Combos.C c : eligible) if (c.code.equals(code)) return true;
+                  }
+                  return false;
+              }
+          }
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/assets/chuong_trinh_12.txt')"
+          cat > 'app/src/main/assets/chuong_trinh_12.txt' <<'EOF_SRC'
+          # Mục lục ôn tập lớp 12 theo sách giáo khoa bộ "Kết nối tri thức với cuộc sống".
+          # Cột: Môn;Chương hoặc chủ đề;Bài hoặc nội dung ôn
+          # Có thể thêm dòng mới ngay trong tệp này, hoặc thêm trực tiếp trong ứng dụng (mục "Thêm bài/chủ đề của bạn").
+          Toán;Chương I. Ứng dụng đạo hàm để khảo sát và vẽ đồ thị hàm số;Bài 1. Tính đơn điệu và cực trị của hàm số
+          Toán;Chương I. Ứng dụng đạo hàm để khảo sát và vẽ đồ thị hàm số;Bài 2. Giá trị lớn nhất và giá trị nhỏ nhất của hàm số
+          Toán;Chương I. Ứng dụng đạo hàm để khảo sát và vẽ đồ thị hàm số;Bài 3. Đường tiệm cận của đồ thị hàm số
+          Toán;Chương I. Ứng dụng đạo hàm để khảo sát và vẽ đồ thị hàm số;Bài 4. Khảo sát sự biến thiên và vẽ đồ thị của hàm số
+          Toán;Chương I. Ứng dụng đạo hàm để khảo sát và vẽ đồ thị hàm số;Bài 5. Ứng dụng đạo hàm để giải quyết một số vấn đề thực tiễn
+          Toán;Chương II. Vectơ và hệ trục tọa độ trong không gian;Bài 6. Vectơ trong không gian
+          Toán;Chương II. Vectơ và hệ trục tọa độ trong không gian;Bài 7. Hệ trục tọa độ trong không gian
+          Toán;Chương II. Vectơ và hệ trục tọa độ trong không gian;Bài 8. Biểu thức tọa độ của các phép toán vectơ
+          Toán;Chương III. Các số đặc trưng của mẫu số liệu ghép nhóm;Bài 9. Khoảng biến thiên và khoảng tứ phân vị
+          Toán;Chương III. Các số đặc trưng của mẫu số liệu ghép nhóm;Bài 10. Phương sai và độ lệch chuẩn
+          Toán;Chương IV. Nguyên hàm và tích phân;Bài 11. Nguyên hàm
+          Toán;Chương IV. Nguyên hàm và tích phân;Bài 12. Tích phân
+          Toán;Chương IV. Nguyên hàm và tích phân;Bài 13. Ứng dụng hình học của tích phân
+          Toán;Chương V. Phương pháp tọa độ trong không gian;Bài 14. Phương trình mặt phẳng
+          Toán;Chương V. Phương pháp tọa độ trong không gian;Bài 15. Phương trình đường thẳng trong không gian
+          Toán;Chương V. Phương pháp tọa độ trong không gian;Bài 16. Công thức tính góc trong không gian
+          Toán;Chương V. Phương pháp tọa độ trong không gian;Bài 17. Phương trình mặt cầu
+          Toán;Chương VI. Xác suất có điều kiện;Bài 18. Xác suất có điều kiện
+          Toán;Chương VI. Xác suất có điều kiện;Bài 19. Công thức xác suất toàn phần và công thức Bayes
+          Ngữ văn;Đọc hiểu;Đọc hiểu văn bản văn học (thơ, truyện)
+          Ngữ văn;Đọc hiểu;Đọc hiểu văn bản nghị luận
+          Ngữ văn;Đọc hiểu;Đọc hiểu văn bản thông tin
+          Ngữ văn;Nghị luận xã hội (đoạn văn khoảng 200 chữ);Nghị luận về một tư tưởng, đạo lí
+          Ngữ văn;Nghị luận xã hội (đoạn văn khoảng 200 chữ);Nghị luận về một hiện tượng đời sống
+          Ngữ văn;Nghị luận văn học (bài văn khoảng 600 chữ);Nghị luận về một bài thơ, đoạn thơ
+          Ngữ văn;Nghị luận văn học (bài văn khoảng 600 chữ);Nghị luận về một tác phẩm truyện, đoạn trích
+          Ngữ văn;Nghị luận văn học (bài văn khoảng 600 chữ);Nghị luận về một ý kiến bàn về văn học
+          Ngữ văn;Tiếng Việt và kĩ năng làm bài;Biện pháp tu từ, phép liên kết, lỗi diễn đạt
+          Ngữ văn;Tiếng Việt và kĩ năng làm bài;Lập dàn ý, dựng đoạn, quản lí thời gian làm bài
+          Vật lý;Chương 1. Vật lí nhiệt;Sự chuyển thể của các chất
+          Vật lý;Chương 1. Vật lí nhiệt;Nội năng và định luật 1 của nhiệt động lực học
+          Vật lý;Chương 1. Vật lí nhiệt;Nhiệt độ và thang nhiệt độ
+          Vật lý;Chương 1. Vật lí nhiệt;Nhiệt dung riêng, nhiệt nóng chảy riêng, nhiệt hóa hơi riêng
+          Vật lý;Chương 2. Khí lí tưởng;Định luật Boyle, định luật Charles
+          Vật lý;Chương 2. Khí lí tưởng;Phương trình trạng thái của khí lí tưởng
+          Vật lý;Chương 2. Khí lí tưởng;Mô hình động học phân tử chất khí
+          Vật lý;Chương 3. Từ trường;Từ trường, đường sức từ
+          Vật lý;Chương 3. Từ trường;Lực từ và cảm ứng từ
+          Vật lý;Chương 3. Từ trường;Hiện tượng cảm ứng điện từ
+          Vật lý;Chương 3. Từ trường;Dòng điện xoay chiều
+          Vật lý;Chương 4. Vật lí hạt nhân và phóng xạ;Cấu trúc hạt nhân, năng lượng liên kết
+          Vật lý;Chương 4. Vật lí hạt nhân và phóng xạ;Phóng xạ và định luật phóng xạ
+          Vật lý;Chương 4. Vật lí hạt nhân và phóng xạ;Phản ứng hạt nhân (phân hạch, nhiệt hạch)
+          Hóa học;Chương 1. Ester - Lipid;Ester và lipid
+          Hóa học;Chương 1. Ester - Lipid;Xà phòng và chất giặt rửa
+          Hóa học;Chương 2. Carbohydrate;Glucose và fructose
+          Hóa học;Chương 2. Carbohydrate;Saccharose và maltose
+          Hóa học;Chương 2. Carbohydrate;Tinh bột và cellulose
+          Hóa học;Chương 3. Hợp chất chứa nitrogen;Amine
+          Hóa học;Chương 3. Hợp chất chứa nitrogen;Amino acid và peptide
+          Hóa học;Chương 3. Hợp chất chứa nitrogen;Protein và enzyme
+          Hóa học;Chương 4. Polymer;Đại cương về polymer
+          Hóa học;Chương 4. Polymer;Vật liệu polymer
+          Hóa học;Chương 5. Pin điện và điện phân;Thế điện cực và nguồn điện hóa học
+          Hóa học;Chương 5. Pin điện và điện phân;Điện phân
+          Hóa học;Chương 6. Đại cương về kim loại;Tính chất của kim loại và dãy điện hóa
+          Hóa học;Chương 6. Đại cương về kim loại;Sự ăn mòn kim loại, tách và tái chế kim loại
+          Hóa học;Chương 7. Nguyên tố nhóm IA và IIA;Kim loại kiềm, kiềm thổ và nước cứng
+          Hóa học;Chương 8. Kim loại chuyển tiếp và phức chất;Kim loại chuyển tiếp dãy thứ nhất
+          Hóa học;Chương 8. Kim loại chuyển tiếp và phức chất;Sự hình thành phức chất
+          Sinh học;Di truyền phân tử;Gene và cơ chế truyền thông tin di truyền
+          Sinh học;Di truyền phân tử;Điều hòa biểu hiện gene
+          Sinh học;Di truyền phân tử;Hệ gene và đột biến gene
+          Sinh học;Di truyền phân tử;Công nghệ gene
+          Sinh học;Di truyền nhiễm sắc thể;Nhiễm sắc thể và đột biến nhiễm sắc thể
+          Sinh học;Di truyền nhiễm sắc thể;Quy luật Mendel, tương tác gene
+          Sinh học;Di truyền nhiễm sắc thể;Liên kết gene, hoán vị gene, di truyền giới tính
+          Sinh học;Di truyền quần thể và di truyền người;Di truyền học quần thể
+          Sinh học;Di truyền quần thể và di truyền người;Di truyền học người, ứng dụng di truyền
+          Sinh học;Tiến hóa;Bằng chứng và học thuyết tiến hóa
+          Sinh học;Tiến hóa;Sự phát sinh và phát triển của sự sống
+          Sinh học;Sinh thái học;Môi trường và các nhân tố sinh thái
+          Sinh học;Sinh thái học;Quần thể sinh vật
+          Sinh học;Sinh thái học;Quần xã sinh vật
+          Sinh học;Sinh thái học;Hệ sinh thái, sinh quyển và bảo vệ môi trường
+          Lịch sử;Thế giới trong và sau Chiến tranh lạnh;Liên hợp quốc
+          Lịch sử;Thế giới trong và sau Chiến tranh lạnh;Trật tự thế giới trong Chiến tranh lạnh và sau Chiến tranh lạnh
+          Lịch sử;ASEAN;Cộng đồng ASEAN: từ ý tưởng đến hiện thực
+          Lịch sử;Chiến tranh giải phóng dân tộc ở Việt Nam thế kỉ XX;Cách mạng tháng Tám năm 1945 và kháng chiến chống Pháp
+          Lịch sử;Chiến tranh giải phóng dân tộc ở Việt Nam thế kỉ XX;Kháng chiến chống Mỹ, cứu nước (1954-1975)
+          Lịch sử;Đổi mới và hội nhập quốc tế;Công cuộc Đổi mới ở Việt Nam từ năm 1986
+          Lịch sử;Đổi mới và hội nhập quốc tế;Hội nhập quốc tế của Việt Nam
+          Lịch sử;Hồ Chí Minh;Hồ Chí Minh trong lịch sử Việt Nam
+          Địa lí;Vị trí địa lí và thiên nhiên;Vị trí địa lí và phạm vi lãnh thổ
+          Địa lí;Vị trí địa lí và thiên nhiên;Thiên nhiên nhiệt đới ẩm gió mùa (địa hình, khí hậu, thủy văn, đất, sinh vật)
+          Địa lí;Vị trí địa lí và thiên nhiên;Thiên nhiên phân hóa đa dạng, sử dụng và bảo vệ tài nguyên
+          Địa lí;Dân cư;Dân số, lao động và việc làm
+          Địa lí;Dân cư;Đô thị hóa
+          Địa lí;Các ngành kinh tế;Nông nghiệp, lâm nghiệp, thủy sản
+          Địa lí;Các ngành kinh tế;Công nghiệp
+          Địa lí;Các ngành kinh tế;Dịch vụ (giao thông, thương mại, du lịch)
+          Địa lí;Các vùng kinh tế;Trung du và miền núi Bắc Bộ, Đồng bằng sông Hồng
+          Địa lí;Các vùng kinh tế;Bắc Trung Bộ, Duyên hải Nam Trung Bộ, Tây Nguyên
+          Địa lí;Các vùng kinh tế;Đông Nam Bộ, Đồng bằng sông Cửu Long
+          Địa lí;Các vùng kinh tế;Phát triển kinh tế và bảo vệ chủ quyền biển đảo
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 1. Life Stories We Admire
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 2. A Multicultural World
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 3. Green Living
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 4. Urbanisation
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 5. The World of Work
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 6. Artificial Intelligence
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 7. The World of Mass Media
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 8. Wildlife Conservation
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 9. Career Paths
+          Ngoại ngữ;Tiếng Anh 12 (Global Success);Unit 10. Lifelong Learning
+          Ngoại ngữ;Kĩ năng làm bài;Ngữ pháp trọng tâm (thì, câu điều kiện, mệnh đề quan hệ, câu bị động)
+          Ngoại ngữ;Kĩ năng làm bài;Từ vựng, cụm từ cố định, giao tiếp
+          Ngoại ngữ;Kĩ năng làm bài;Đọc hiểu và điền từ vào đoạn văn
+          Tin học;Chủ đề 1;Máy tính và xã hội tri thức
+          Tin học;Chủ đề 2;Mạng máy tính và Internet
+          Tin học;Chủ đề 3;Đạo đức, pháp luật và văn hóa trong môi trường số
+          Tin học;Chủ đề 4;Giải quyết vấn đề với sự trợ giúp của máy tính
+          Tin học;Chủ đề 5;Hướng nghiệp với tin học
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable/task_btn_bg.xml')"
+          cat > 'app/src/main/res/drawable/task_btn_bg.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#3D5FD9" />
+              <corners android:radius="18dp" />
+          </shape>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable/task_btn_done.xml')"
+          cat > 'app/src/main/res/drawable/task_btn_done.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#1E8E5A" />
+              <corners android:radius="18dp" />
+          </shape>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/drawable/ic_stat.xml')"
+          cat > 'app/src/main/res/drawable/ic_stat.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path
+                  android:fillColor="#00000000"
+                  android:pathData="M12,12 C13.5,9.7 15.3,8.5 17.2,8.5 C19.3,8.5 21,10 21,12 C21,14 19.3,15.5 17.2,15.5 C15.3,15.5 13.5,14.3 12,12 C10.5,9.7 8.7,8.5 6.8,8.5 C4.7,8.5 3,10 3,12 C3,14 4.7,15.5 6.8,15.5 C8.7,15.5 10.5,14.3 12,12 Z"
+                  android:strokeColor="#FFFFFF"
+                  android:strokeLineCap="round"
+                  android:strokeLineJoin="round"
+                  android:strokeWidth="2.2" />
+          </vector>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/layout/task_widget.xml')"
+          cat > 'app/src/main/res/layout/task_widget.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/tw_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@drawable/widget_bg"
+              android:padding="12dp">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tw_streak"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:fontFamily="sans-serif-black"
+                          android:maxLines="1"
+                          android:text="🔥 0 ngày"
+                          android:textColor="#1F3A9E"
+                          android:textSize="17sp" />
+
+                      <TextView
+                          android:id="@+id/tw_checkin"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:background="@drawable/task_btn_bg"
+                          android:fontFamily="sans-serif-medium"
+                          android:maxLines="1"
+                          android:paddingStart="12dp"
+                          android:paddingTop="6dp"
+                          android:paddingEnd="12dp"
+                          android:paddingBottom="6dp"
+                          android:text="Điểm danh ✓"
+                          android:textColor="#FFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:id="@+id/tw_summary"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:maxLines="1"
+                      android:text="Nhiệm vụ hôm nay"
+                      android:textColor="#66708F"
+                      android:textSize="12sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/tw_t1"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:textColor="#1C2440"
+                      android:textSize="14sp" />
+
+                  <TextView
+                      android:id="@+id/tw_t2"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:textColor="#1C2440"
+                      android:textSize="14sp" />
+
+                  <TextView
+                      android:id="@+id/tw_t3"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:textColor="#1C2440"
+                      android:textSize="14sp" />
+
+                  <TextView
+                      android:id="@+id/tw_t4"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:paddingTop="5dp"
+                      android:paddingBottom="5dp"
+                      android:textColor="#1C2440"
+                      android:textSize="14sp" />
+
+                  <TextView
+                      android:id="@+id/tw_more"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:maxLines="1"
+                      android:paddingTop="4dp"
+                      android:textColor="#66708F"
+                      android:textSize="11sp"
+                      android:visibility="gone" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF_SRC
+          mkdir -p "$(dirname 'app/src/main/res/xml/task_widget_info.xml')"
+          cat > 'app/src/main/res/xml/task_widget_info.xml' <<'EOF_SRC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:description="@string/task_widget_desc"
+              android:initialLayout="@layout/task_widget"
+              android:minWidth="250dp"
+              android:minHeight="180dp"
+              android:minResizeWidth="180dp"
+              android:minResizeHeight="110dp"
+              android:previewLayout="@layout/task_widget"
+              android:resizeMode="horizontal|vertical"
+              android:targetCellWidth="4"
+              android:targetCellHeight="3"
+              android:updatePeriodMillis="1800000"
+              android:widgetCategory="home_screen" />
           EOF_SRC
 
       - name: Cài Java 17
